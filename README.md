@@ -1,6 +1,6 @@
 # Memora
 
-A working Python 3.11+ memory layer for multiple agents in one workspace. Memora includes a browser console, **nine MCP tools over stdio**, and **nine authenticated HTTP memory routes**. It stores events, event-wide ACLs, perspective variants, arbitration history, and access timestamps in JSON.
+A working Python 3.11+ memory layer for multiple agents in one workspace. Memora 0.2 includes a browser console, **13 MCP tools over stdio and authenticated Streamable HTTP**, and **12 authenticated HTTP memory routes**. It supports JSON or PostgreSQL, local semantic retrieval, revision history, provenance, activity, agent management, and benchmark history. See [BUILDOUT_PLAN.md](BUILDOUT_PLAN.md) for all nine implementation plans and measured outcomes.
 
 ## Quick start
 
@@ -25,17 +25,21 @@ Without uv: `python -m pip install -e ".[dev]"`, then use `memora` in place of `
 Open `http://127.0.0.1:8000/`, choose **Connect agent**, and paste that agent's token from `memora.local.json`. Tokens remain only in page memory; refreshing, switching agents, or disconnecting clears the previous session's memories and response data. The server never sends the identity configuration or tokens to the browser.
 
 - **Memories:** search content and interpretations, filter by exact tag or context, page through accessible events, and inspect perspectives, ACLs, and timestamps. **New memory** stores an event with optional sharing rules and an initial interpretation.
-- **Conflicts:** focus on events with multiple interpretations on the current results page, inspect the selected winner, and prepare a resolution with the current event version.
-- **Tool explorer:** discover all nine MCP tools, inspect their input schemas, edit JSON arguments, execute a call, and see its full structured result or error. Detail actions prefill the relevant event and perspective IDs.
+- **Conflicts:** filter conflicts before pagination, compare interpretations side by side with confidence and evidence, and record a winner/reason using the current version. Prior decisions remain visible.
+- **Tool explorer:** discover all 13 MCP tools, inspect their input schemas, edit JSON arguments, execute a call, and see its full structured result or error. Detail actions prefill the relevant event and perspective IDs.
+- **Live activity:** inspect persistent console, stdio, and HTTP MCP calls with agent/tool filters, duration, status, and responses. Current ACLs are rechecked on every refresh.
+- **Agents:** administrators create identities, change roles/teams, rotate tokens, grant administration, and disable access. Newly issued tokens appear once.
+- **Evaluations:** run isolated baseline/semantic benchmarks, inspect query results and latency, and compare previous runs. History is scoped to the caller.
+- **Memory detail:** attach provenance and evidence, inspect revisions, and manage expiry/replacement according to event permissions.
 - **MCP response:** inspect or copy the most recent tool result. Supporting metric refreshes do not replace the result of a write you just performed.
 
-The browser uses an authenticated HTTP bridge to the **same official MCP SDK tool handlers** used by stdio agents. It displays actual `CallToolResult` envelopes, including `content`, `structuredContent`, and `isError`. It does not intercept conversations from external MCP clients or claim to show their historical protocol traffic. `GET /console/identity`, `GET /console/tools`, and `POST /console/call` all require bearer authentication. The bridge binds the SDK server to that identity; a JSON argument cannot select another user.
+The browser uses an authenticated HTTP bridge to the **same official MCP SDK tool handlers** used by external agents. It displays actual `CallToolResult` envelopes, including `content`, `structuredContent`, and `isError`. Activity records tool executions from when instrumentation was enabled, not full conversations or earlier protocol traffic. Other agents' arguments are hidden; responses referencing inaccessible memories are redacted even after ACL revocation. Empty/error calls are caller-only. Already delivered data cannot be recalled from a client. All `/console` APIs require bearer authentication. A JSON argument cannot select another user.
 
 The frontend is served directly by FastAPI, with no separate Node server, external fonts, or client-side build required. CSS adapts to narrow screens. CSP, disabled caching, safe text rendering, and session-generation checks prevent stored markup execution and stale responses repopulating a disconnected session.
 
 ## Connect an MCP client
 
-Each stdio process authenticates once using `MEMORA_TOKEN` and binds every tool call to that agent. Use absolute paths in client configuration:
+Each stdio process binds to its `MEMORA_TOKEN` identity and revalidates credentials on every call. Use absolute paths in client configuration:
 
 ```json
 {
@@ -49,7 +53,9 @@ Each stdio process authenticates once using `MEMORA_TOKEN` and binds every tool 
 }
 ```
 
-On macOS/Linux, the executable is `.venv/bin/python`. Configure a second agent with its own token and the same data directory. The MCP tools are `store`, `retrieve`, `list`, `add_perspective`, `conflicts`, `resolve_conflict`, `archive`, `update_access`, and `stats`. All results include structured JSON; list results are wrapped in `{"result": [...]}` by the SDK. MCP is stdio-only in this MVP; `memora serve` exposes the separate REST adapter.
+On macOS/Linux, the executable is `.venv/bin/python`. Configure a second agent with its own token and the same data directory. Tools are `store`, `retrieve`, `list`, `add_perspective`, `conflicts`, `resolve_conflict`, `archive`, `update_access`, `stats`, `add_sources`, `history`, `lifecycle`, and `activity`. All results include structured JSON; list results are wrapped in `{"result": [...]}` by the SDK.
+
+`memora serve` also exposes genuine Streamable HTTP MCP at `http://127.0.0.1:8000/mcp`. Configure the client with `Authorization: Bearer TOKEN`. Each request authenticates independently and validates Host/Origin. This is static bearer authentication, not an OAuth authorization server. No public deployment is included. For remote use, configure a TLS reverse proxy and network restrictions, and set `--public-url https://your-host.example` (or `MEMORA_PUBLIC_URL`) to the external origin. Loopback remains the default.
 
 ## HTTP example (PowerShell)
 
@@ -82,17 +88,22 @@ Invoke-RestMethod 'http://127.0.0.1:8000/memory/stats' -Headers $headers
 | POST | `/memory/archive` | `event_id`, `expected_version` |
 | POST | `/memory/access` | `event_id`, replacement `access_rules`, `expected_version` |
 | GET | `/memory/stats` | No required query inputs |
+| GET | `/memory/history` | `event_id` |
+| POST | `/memory/sources` | `event_id`, `sources`, `expected_version` |
+| POST | `/memory/lifecycle` | `event_id`, `expires_at`, `superseded_by`, `expected_version` |
+
+Store also accepts `sources`, `expires_at`, and a per-user `idempotency_key`. Retrieve additionally accepts `mode=lexical|semantic|hybrid`, `as_of`, `include_inactive`, and `conflicts_only`. Perspectives and resolutions accept `evidence` source references. Management/activity/benchmark APIs are under `/console/agents`, `/console/activity`, `/console/evaluations`, and `/console/storage`; identity mutations and storage details require administration.
 
 All memory routes require `Authorization: Bearer TOKEN`. The brief's `user_id` parameter is optional for compatibility and must match the token's identity. It cannot switch users. Authors and arbitrators always come from authentication. Missing/invalid credentials return 401; insufficient rights return 403; absent and inaccessible events both return 404; stale versions and archived writes return 409; malformed input returns 422. Corrupt/incomplete JSON and lock timeouts return 503.
 
 ## Access rules
 
-The identity configuration defines registered users, their maximum role, and trusted team memberships. Token holders cannot change those memberships via a memory operation. The configuration is loaded on process startup; restart all processes after changing identities, roles, teams, or tokens.
+The identity configuration defines users, maximum roles, trusted teams, and separate administrator IDs. It refreshes dynamically: role changes, disabling, and token revocation apply without restarting processes. Rotated tokens require new client credentials. Administration manages identities but does not bypass event ACLs. Legacy configurations bootstrap the first owner as administrator; explicit `admin_ids` are persisted on management changes. The final active administrator cannot be disabled or removed. Changes use a file lock and atomic replacement and append administrative audit entries without credentials.
 
 | Effective event role | Allowed actions |
 | --- | --- |
-| Owner | Read, append perspectives, resolve, archive, replace ACL |
-| Editor | Read and append their own perspectives |
+| Owner | Read, append perspectives/sources, resolve, archive, replace ACL, manage lifecycle |
+| Editor | Read and append their own perspectives or sources |
 | Viewer | Read |
 
 Users configured as viewers cannot write even if an event grants them editor/owner rights. Configured owners and editors may create events and administer events they own; there is **no global owner bypass** of another user's private data. Existing content and perspectives are immutable. An editor contributes a new interpretation with their own identity; they cannot rewrite another agent's view or select a winner.
@@ -113,7 +124,11 @@ Perspectives have immutable IDs, server-assigned authors, confidence in `[0,1]`,
 
 Events include `timestamp` (when the event occurred), `created_at`, `updated_at`, `accessed_at`, `archived_at`, `accessed_by`, and `version`. `last_accessed` is retained as an alias. Caller-provided event times must have a timezone and cannot be in the future. Server metadata cannot be supplied by clients. Reads update access metadata without changing the content version. Writes increment the version; arbitration, archive, and ACL replacement require `expected_version`. Appending perspectives can omit it for concurrent additive contributions.
 
-Archived events are read-only and excluded by default. Use `include_archived=true` to read them. Search uses case-insensitive AND matching over content, tags, context, and interpretations; exact tag matching provides deterministic recall. It is lexical retrieval, with no embeddings or semantic relevance model. Pagination defaults to 100 results, maximum 1,000, ordered by creation time and ID. Offset pagination is not a snapshot across intervening writes.
+Archived events are read-only and excluded by default; use `include_archived=true`. Expired/superseded events are excluded unless `include_inactive=true`. Lifecycle changes require ownership and the expected version, replace both expiry/replacement values (null clears either), and reject replacement cycles. Hidden replacement IDs are not disclosed. Mutations preserve revision snapshots. `as_of` selects what was recorded at a timezone-aware instant while always enforcing current ACLs; it is recorded-time history, not a full bitemporal database. History starts with revisions available to this release.
+
+Default lexical search uses case-insensitive AND matching over content, tags, context, and interpretations. Semantic search uses local CPU embeddings from `BAAI/bge-small-en-v1.5`; hybrid search combines semantic and lexical ranking. Only authorized candidates are embedded/ranked; exact tag/context filters remain hard restrictions. Model files live in `data/models`, and embeddings are cached by content fingerprint. First use downloads the model and can be slow; subsequent inference stays local. Loading failures are explicit. Prepare with `uv run memora prepare-search`. The English model and threshold need broader domain-specific evaluation. Pagination defaults to 100, caps at 1,000, and is not a snapshot across intervening writes.
+
+Sources contain `kind` (`conversation`, `document`, `task`, `url`, `memory`), `reference`, and optional `label`. URL references must be HTTP(S) without embedded credentials and are never fetched automatically. Linked memories require read permission when attached and are filtered again after access changes. Perspectives and arbitration can carry evidence in the same format.
 
 ## Persistence and migration
 
@@ -126,25 +141,43 @@ data/
   .transaction.json # temporary redo journal; replayed after an interrupted commit
 ```
 
-Each operation acquires a process/thread-safe lock, loads the latest JSON into memory, applies its transaction, and persists changes using a flushed redo journal and atomic file replacements. This refresh on each operation lets separate MCP agent processes share the same local directory without stale caches or lost writes. An interrupted multi-file write is replayed under the lock before another operation. Invalid JSON and missing files fail closed; they are never silently reset. A disk failure during commit can leave an uncertain result for the caller; store requests do not yet have idempotency keys.
+The JSON backend acquires a process/thread-safe lock, loads current data, and persists transactions using a flushed redo journal and atomic replacements. Separate processes share the local directory without stale caches or lost writes. Interrupted commits replay under the lock; corruption fails closed. Identical stores with the same per-user `idempotency_key` return the original result; different inputs with that key return 409. The console retains a failed attempt's key for retry.
 
-This is a small-workspace implementation: reads scan events, auditing grows without rotation, and successful retrievals rewrite JSON. Process-crash recovery is tested; full power-loss durability and cross-machine/network-filesystem locking are not promised. Keep the active data directory on one machine, outside synchronized folders when possible. For backups, stop all processes and copy the entire data directory, including any journal. Do not edit individual data files while the server runs.
+PostgreSQL uses JSONB event/conflict tables and append-only audit records, a workspace advisory transaction lock, and a unique creator/idempotency-key index. Backend selection is `--database-url`, then `MEMORA_DATABASE_URL`, then `data/runtime.json`, otherwise JSON. All processes must use the same configuration/backend. The PostgreSQL adapter still scans a small workspace and serializes transactions; query optimization, audit retention, encryption, multiple workspaces, and automatic adjudication remain future work. Raw storage/configuration and backups are trusted plaintext operator data.
 
-The main brief's JSON requirement takes precedence over the later SQLite suggestion. A PostgreSQL migration should replace the storage/service transaction boundary with event, perspective, arbitration, and audit tables plus row locking and version-checked updates. Stable event/perspective IDs, separate transport adapters, and centralized ACL policy keep that migration contained. Encryption, warm/cold tiers, multi-tenancy, automatic adjudication, and external metrics remain deferred.
+Consistent backups work while the server runs and refuse to overwrite files. Restore requires an empty destination:
+
+```sh
+uv run memora backup --output workspace-backup.json
+uv run memora restore --data-dir restored-data --input workspace-backup.json
+```
+
+Unset `MEMORA_DATABASE_URL` for a fresh JSON restore; supply an empty PostgreSQL DSN to restore there. Separately preserve identity and connection configuration; the export contains memory, conflict/history, and audit state, not credentials. To migrate JSON, stop writers, set `MEMORA_DATABASE_URL` to an empty database, and run `uv run memora migrate --backup pre-postgres-backup.json`. Migration exports first, preserves IDs, refuses to replace existing destination data, and saves local backend selection. Restart all processes afterward. Original JSON remains as an inactive baseline.
+
+This workspace now uses **Neon PostgreSQL** through its TLS-protected pooled endpoint, selected in ignored `data/runtime.json`. Start with `uv run memora serve`; the local portable database is no longer required. Existing Neon Auth tables were preserved. Database credentials authenticate storage; Memora's agent-token authentication remains separate. Neon CLI account setup requires its own browser sign-in or management API key.
+
+The transition exported `data/backups/pre-neon-20260909T215816682292Z.json` and saved the previous runtime configuration alongside it. All 4 events, 2 conflict records, and 22 audit records were compared exactly through direct and pooled Neon connections before selecting the new backend. The reusable `scripts/connect_neon.py` reads a private JSON connection file, inspects both endpoints, and uses `--apply` to back up and migrate into an empty Memora destination. Stop all writers before applying. It preserves unrelated tables and refuses to replace existing Memora data.
+
+The prior local cluster remains under `%LOCALAPPDATA%/Memora/postgres`. For recovery to that baseline, stop writers, start it with `uv run python scripts/setup_local_postgres.py`, and restore the saved pre-Neon runtime selection before restarting Memora. That baseline does not contain writes made after the Neon switch. The original JSON-to-PostgreSQL backup is `data/backups/pre-postgres-20260909T202832.json`. Alternatively, `compose.yaml` provides a local PostgreSQL with a persistent volume on loopback port 55432; set `MEMORA_POSTGRES_PASSWORD` before use.
 
 ## Evaluation and tests
 
 ```sh
 uv run memora evaluate --output evaluation-report.json
+uv run memora evaluate --fixture src/memora/fixtures/semantic.json --mode hybrid --output semantic-evaluation-report.json
+uv run python examples/buildout_demo.py
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
 npm ci
 npm test
 npm run check
+uv build
 ```
 
-The bundled fixture has eight events, four identities, eight queries, private/shared/team cases, and two conflicting events. Relevance and allowed-event labels are explicitly authored in `src/memora/fixtures/demo.json`; the scorer does not call the ACL engine to determine ground truth. The standard run measures 100% recall, 100% precision, 0% privacy leakage, and a 25% conflict rate on this small deterministic fixture. These results do not establish semantic retrieval quality on arbitrary workloads.
+The baseline fixture has eight events, four identities, eight queries, and two conflicting events. The semantic fixture has four paraphrase queries over those eight events. Relevance and allowlists are authored independently of the ACL engine. Both measured 100% recall, 100% precision, 0% privacy leakage, and 25% conflict rate locally. These small acceptance fixtures do not establish general production accuracy. Reports include mean/p95 query latency; cold queries include model initialization. `evaluate --model-dir PATH` selects the model cache. Dashboard benchmarks use disposable fixture storage, then persist caller-scoped reports without importing fixture events.
+
+With `memora serve` running, `examples/buildout_demo.py` starts two real stdio MCP client/server processes, submits competing perspectives, verifies private/activity isolation, resolves through the console bridge, and persists both benchmarks. These are scripted protocol clients, not autonomous LLM sessions.
 
 - Recall: relevant returned event/query pairs divided by labeled relevant pairs.
 - Precision: relevant returned pairs divided by all returned pairs.
@@ -156,7 +189,7 @@ Every report includes a separate negative control with one injected private even
 
 Live `/memory/stats` uses caller-specific audit observations for leakage and freshness. Its leakage check is an access-time internal consistency check, not independent benchmark ground truth. Recall is `null` without labels; privacy/freshness are `null` without observations. `memora stats` reads the same caller-scoped metrics using `MEMORA_TOKEN`.
 
-Tests exercise identity spoofing, viewer restrictions, team access, ACL revocation, private metadata isolation, archival, stale arbitration, reopening, persistence restarts, interrupted commits, concurrent writers, HTTP routes, the console SDK bridge, and two actual MCP subprocesses using the official client SDK. Frontend DOM tests cover connecting, safe rendering, creating memories, tool errors, viewer restrictions, and late-response isolation after disconnect. Node dependencies are needed only for frontend tests and formatting. CI is configured for Python 3.11 and 3.13 on Windows and Linux, with a separate frontend test job.
+Tests cover ACLs, spoofing, teams, revocation, traces, idempotency, historical/provenance privacy, lifecycle, arbitration, crash recovery, concurrent writers, real stdio/HTTP MCP, frontend interactions, and PostgreSQL backup/restore. PostgreSQL tests require `MEMORA_TEST_ADMIN_URL` with permission to create/drop disposable `memora_test_*` databases. CI includes Python 3.11/3.13 on Windows/Linux, frontend tests, and PostgreSQL 17 integration. See the buildout plan for final measured counts.
 
 ## Two-week delivery follow-through
 

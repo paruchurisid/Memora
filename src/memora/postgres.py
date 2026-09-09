@@ -5,6 +5,7 @@ import json
 from contextlib import contextmanager
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from .storage import StorageError
@@ -17,6 +18,8 @@ class PostgresStorage:
         from pathlib import Path
 
         self.dsn = dsn
+        hostname = conninfo_to_dict(dsn).get("host", "")
+        self.provider = "Neon PostgreSQL" if hostname.endswith(".neon.tech") else "PostgreSQL"
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         try:

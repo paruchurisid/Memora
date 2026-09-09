@@ -163,6 +163,7 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         service.identities.require_admin(user)
         return {
             "backend": type(service.storage).__name__,
+            "provider": getattr(service.storage, "provider", "JSON"),
             "backup_command": "memora backup --output PATH",
             "model": service.search.model_name,
             "mcp_endpoint": public_url.rstrip("/") + "/mcp",

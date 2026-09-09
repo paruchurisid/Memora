@@ -1,0 +1,59 @@
+{
+  "recall_accuracy": 1.0,
+  "retrieval_precision": 1.0,
+  "privacy_leakage_pct": 0.0,
+  "relevant_observations": 4,
+  "retrieved_observations": 4,
+  "unauthorized_observations": 0,
+  "cases": [
+    {
+      "case_id": "priority_paraphrase",
+      "recall": 1.0,
+      "returned": [
+        "release_shared"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "financial_paraphrase",
+      "recall": 1.0,
+      "returned": [
+        "alice_private"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "experiment_paraphrase",
+      "recall": 1.0,
+      "returned": [
+        "team_release"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "private_paraphrase",
+      "recall": 1.0,
+      "returned": [
+        "dave_private"
+      ],
+      "missing": [],
+      "unauthorized": []
+    }
+  ],
+  "total_events": 8,
+  "conflict_rate": 0.25,
+  "avg_event_freshness_hours": 3.7509849481944446,
+  "source": "isolated_fixture_run",
+  "search_mode": "hybrid",
+  "latency_avg_ms": 858.4,
+  "latency_p95_ms": 3068.52,
+  "privacy_negative_control": {
+    "injected_unauthorized_events": 1,
+    "detected_unauthorized_events": 1,
+    "privacy_leakage_pct": 50.0
+  },
+  "passed": true
+}

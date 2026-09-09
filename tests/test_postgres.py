@@ -1,3 +1,4 @@
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -71,3 +72,38 @@ def test_backup_restore_and_migration(postgres, tmp_path, identities):
     restored = JsonStorage(tmp_path / "restored")
     assert import_backup(restored, second) == 1
     assert MemoryService(restored, identities).retrieve(alice)[0]["content"] == "Migrate me"
+
+
+def test_neon_cutover_preserves_other_tables_and_refuses_nonempty_target(
+    postgres, tmp_path, identities
+):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "connect_neon", Path(__file__).parents[1] / "scripts" / "connect_neon.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    directory = tmp_path / "cutover"
+    source = MemoryService(JsonStorage(directory), identities)
+    alice = identities.users["alice"]
+    stored = source.store(alice, StoreInput(content="Preserve on cutover"))
+    with psycopg.connect(postgres.storage.dsn) as conn:
+        conn.execute("CREATE TABLE external_auth_sentinel (value text)")
+        conn.execute("INSERT INTO external_auth_sentinel VALUES ('untouched')")
+    result = module.migrate(directory, postgres.storage.dsn, postgres.storage.dsn)
+    assert result["migrated_events"] == 1
+    assert result["verified"]
+    assert json.loads((directory / "runtime.json").read_text())["provider"] == "neon"
+    assert postgres.retrieve(alice)[0]["id"] == stored["id"]
+    with psycopg.connect(postgres.storage.dsn) as conn:
+        assert conn.execute("SELECT value FROM external_auth_sentinel").fetchone() == ("untouched",)
+    # An unrelated workspace must not replace data already in the target.
+    other_directory = tmp_path / "other-source"
+    other_source = MemoryService(JsonStorage(other_directory), identities)
+    other_source.store(alice, StoreInput(content="Do not replace destination"))
+    with pytest.raises(StorageError, match="empty"):
+        module.migrate(other_directory, postgres.storage.dsn, postgres.storage.dsn)
+    assert not (other_directory / "runtime.json").exists()
+    assert postgres.retrieve(alice)[0]["id"] == stored["id"]

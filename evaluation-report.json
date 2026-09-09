@@ -87,8 +87,11 @@
   ],
   "total_events": 8,
   "conflict_rate": 0.25,
-  "avg_event_freshness_hours": 4.9334438434074075,
+  "avg_event_freshness_hours": 4.933430411481481,
   "source": "isolated_fixture_run",
+  "search_mode": "lexical",
+  "latency_avg_ms": 37.63,
+  "latency_p95_ms": 41.24,
   "privacy_negative_control": {
     "injected_unauthorized_events": 1,
     "detected_unauthorized_events": 1,

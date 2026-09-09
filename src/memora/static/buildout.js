@@ -214,7 +214,7 @@ export function setupBuildout(api) {
         );
       const storage = await scoped("/console/storage");
       $("#storage-info").textContent =
-        `${storage.backend} · MCP: ${storage.mcp_endpoint}`;
+        `${storage.provider || storage.backend} · MCP: ${storage.mcp_endpoint}`;
     } catch (error) {
       report(error);
     }
