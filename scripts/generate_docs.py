@@ -177,6 +177,12 @@ def generate(root):
         [
             "\n## Browser console\n",
             "`src/memora/static/app.js` owns connection state, memory navigation, and the SDK bridge. `buildout.js` owns activity, agent management, evaluations, and review forms. `index.html` defines panels/dialogs; `style.css` defines presentation.\n",
+            "\n| Frontend file | Responsibility |\n| --- | --- |\n",
+            "| `src/memora/static/index.html` | Console structure, navigation, forms, dialogs, and accessible labels |\n",
+            "| `src/memora/static/app.js` | Authenticated requests, connection lifecycle, memory search/list/detail, tool explorer, safe rendering |\n",
+            "| `src/memora/static/buildout.js` | Activity, identity management, evaluations, provenance, lifecycle, revision history, conflict review |\n",
+            "| `src/memora/static/style.css` | Responsive visual system, working-surface layout, form states, tables, dialogs, and status indicators |\n",
+            "| `src/memora/static/favicon.svg` | Local console icon |\n",
         ]
     )
     write(output / "code-map.md", "\n".join(lines))
