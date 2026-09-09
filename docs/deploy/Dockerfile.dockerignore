@@ -1,0 +1,7 @@
+**
+!site/
+!site/**
+!docs/
+!docs/deploy/
+!docs/deploy/server.py
+!docs/deploy/Dockerfile

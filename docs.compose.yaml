@@ -1,0 +1,18 @@
+services:
+  documentation:
+    build:
+      context: .
+      dockerfile: docs/deploy/Dockerfile
+    ports:
+      - "127.0.0.1:8001:8080"
+    secrets:
+      - docs_credentials
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+secrets:
+  docs_credentials:
+    file: ${DOCS_PASSWORD_FILE:-./data/docs.htpasswd}

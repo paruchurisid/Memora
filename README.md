@@ -2,7 +2,20 @@
 
 A working Python 3.11+ memory layer for multiple agents in one workspace. Memora 0.2 includes a browser console, **13 MCP tools over stdio and authenticated Streamable HTTP**, and **12 authenticated HTTP memory routes**. It supports JSON or PostgreSQL, local semantic retrieval, revision history, provenance, activity, agent management, and benchmark history. See [BUILDOUT_PLAN.md](BUILDOUT_PLAN.md) for all nine implementation plans and measured outcomes.
 
-## Quick start
+## Internal documentation platform
+
+The engineering handbook is a separate, searchable site with architecture, operations, generated HTTP/MCP/schema references, a source map, changelog, and a prioritized **20-item backlog** (6 P0, 8 P1, 6 P2).
+
+```sh
+uv sync --frozen --extra dev --extra docs
+uv run --extra docs mkdocs serve --dev-addr 127.0.0.1:8001
+```
+
+For an independently deployable bundle, run `uv run --extra docs mkdocs build --strict` and `uv run --extra docs python scripts/package_docs.py`. The zip under `dist/` includes a standalone authenticated server and setup instructions; it needs neither Memora nor Neon at runtime. `docs.compose.yaml` is a container alternative. See `docs/deployment.md` and `docs/contributing.md` for deployment and ongoing updates. CI generates a fresh documentation artifact on pushes/PRs; it does not publish internal docs publicly.
+
+Edit `docs/backlog.json` for priorities and status, and Markdown guides/changelog alongside behavior changes. API/tool/schema references regenerate from source at every build without reading live configuration or memory data.
+
+## Application quick start
 
 From this directory, with [uv](https://docs.astral.sh/uv/) installed:
 

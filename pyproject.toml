@@ -20,6 +20,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
+docs = [
+    "bcrypt>=4,<6",
+    "mkdocs>=1.6,<2",
+    "mkdocs-material>=9.6,<10",
+]
 
 [project.scripts]
 memora = "memora.cli:main"
@@ -28,7 +33,7 @@ memora = "memora.cli:main"
 packages = ["src/memora"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/examples", "/scripts", "/README.md", "/BUILDOUT_PLAN.md", "/compose.yaml", "/pyproject.toml", "/uv.lock", "/package.json", "/package-lock.json"]
+include = ["/src", "/tests", "/examples", "/scripts", "/docs", "/mkdocs.yml", "/docs.compose.yaml", "/README.md", "/BUILDOUT_PLAN.md", "/compose.yaml", "/pyproject.toml", "/uv.lock", "/package.json", "/package-lock.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

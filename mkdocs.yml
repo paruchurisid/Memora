@@ -1,0 +1,89 @@
+site_name: Memora Engineering
+site_description: Internal architecture, API reference, operations, and delivery backlog for Memora.
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+strict: true
+theme:
+  name: material
+  language: en
+  font: false
+  logo: assets/memora.svg
+  favicon: assets/memora.svg
+  palette:
+    - scheme: default
+      primary: custom
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: custom
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+plugins:
+  - search
+hooks:
+  - docs/hooks.py
+extra_css:
+  - assets/styles.css
+extra:
+  generator: false
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+nav:
+  - Start here:
+      - Engineering home: index.md
+      - Quick start: getting-started.md
+      - Build tally: generated/backlog.md
+      - Changelog: changelog.md
+  - Understand the code:
+      - Architecture: architecture.md
+      - Code map: generated/code-map.md
+      - Access and identity: security.md
+      - Memory, conflicts, and time: memory-model.md
+      - Retrieval and evaluation: retrieval.md
+  - Integration reference:
+      - MCP tools: generated/mcp.md
+      - HTTP API: generated/http.md
+      - Data schemas: generated/schemas.md
+      - Connecting agents: agents.md
+  - Operate and maintain:
+      - Runbook: operations.md
+      - Neon storage: neon.md
+      - Testing and releases: development.md
+      - Maintaining these docs: contributing.md
+      - Deploy the docs separately: deployment.md
+exclude_docs: |
+  hooks.py
+  backlog.json
+  deploy/
+watch:
+  - src/memora
+  - scripts/generate_docs.py
+  - pyproject.toml
+validation:
+  nav:
+    omitted_files: ignore
+  links:
+    not_found: warn
+    unrecognized_links: warn
+    anchors: warn

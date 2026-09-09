@@ -1,0 +1,26 @@
+name: Internal documentation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev --extra docs
+      - run: uv run pytest -q tests/test_docs.py
+      - run: uv run mkdocs build --strict
+      - run: uv run python scripts/check_docs.py
+      - run: uv run python scripts/package_docs.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memora-docs-${{ github.sha }}
+          path: dist/memora-docs-*.zip
+          retention-days: 14
+          if-no-files-found: error
