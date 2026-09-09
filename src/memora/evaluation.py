@@ -1,6 +1,7 @@
 """Evaluation uses independently labeled relevance and visibility, not the ACL engine."""
 
 import json
+import time
 from datetime import datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
@@ -45,7 +46,12 @@ def score(cases: list[dict], predictions: dict[str, list[str]], allowed: dict[st
     }
 
 
-def evaluate(fixture_path: str | None = None, predictions_path: str | None = None):
+def evaluate(
+    fixture_path: str | None = None,
+    predictions_path: str | None = None,
+    search_mode: str = "lexical",
+    semantic_search=None,
+):
     fixture = json.loads(
         Path(fixture_path).read_text(encoding="utf-8")
         if fixture_path
@@ -54,6 +60,8 @@ def evaluate(fixture_path: str | None = None, predictions_path: str | None = Non
     identities = IdentityRegistry(Config.model_validate({"users": fixture["users"]}))
     with TemporaryDirectory(prefix="memora-eval-") as directory:
         service = MemoryService(JsonStorage(directory), identities)
+        if semantic_search is not None:
+            service.search = semantic_search
         ids = {}
         for item in fixture["events"]:
             user = identities.users[item["author"]]
@@ -78,14 +86,18 @@ def evaluate(fixture_path: str | None = None, predictions_path: str | None = Non
         keys = {value: key for key, value in ids.items()}
         predictions = {}
         ages = []
+        latencies = []
         for case in fixture["queries"]:
+            started = time.perf_counter()
             results = service.retrieve(
                 identities.users[case["user_id"]],
                 query=case.get("query", ""),
                 tag=case.get("tag"),
                 context_tag=case.get("context_tag"),
-                limit=1000,
+                limit=case.get("limit", 1000),
+                mode=case.get("mode", search_mode),
             )
+            latencies.append((time.perf_counter() - started) * 1000)
             predictions[case["id"]] = [keys[e["id"]] for e in results]
             ages.extend(
                 (utcnow() - datetime.fromisoformat(e["timestamp"])).total_seconds() / 3600
@@ -101,6 +113,13 @@ def evaluate(fixture_path: str | None = None, predictions_path: str | None = Non
             conflict_rate=conflicts / len(ids) if ids else 0.0,
             avg_event_freshness_hours=sum(ages) / len(ages) if ages else None,
             source="external_predictions" if predictions_path else "isolated_fixture_run",
+            search_mode=search_mode,
+            latency_avg_ms=round(sum(latencies) / len(latencies), 2) if latencies else None,
+            latency_p95_ms=round(
+                sorted(latencies)[min(len(latencies) - 1, int(len(latencies) * 0.95))], 2
+            )
+            if latencies
+            else None,
         )
         # A separate negative control proves that the detector reports a real cross-user leak.
         negative = score(

@@ -4,11 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "memora-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "A shared, permission-aware memory layer for agents"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.26,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "filelock>=3.18,<4", "pydantic>=2.11,<3"]
+dependencies = [
+    "mcp>=1.26,<2",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "filelock>=3.18,<4",
+    "pydantic>=2.11,<3",
+    "psycopg[binary]>=3.2,<4",
+    "fastembed>=0.7,<1",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
@@ -20,7 +28,7 @@ memora = "memora.cli:main"
 packages = ["src/memora"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/examples", "/README.md", "/pyproject.toml", "/uv.lock"]
+include = ["/src", "/tests", "/examples", "/scripts", "/README.md", "/BUILDOUT_PLAN.md", "/compose.yaml", "/pyproject.toml", "/uv.lock", "/package.json", "/package-lock.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

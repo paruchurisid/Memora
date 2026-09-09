@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def utcnow() -> datetime:
@@ -17,10 +17,30 @@ class User(StrictModel):
     token: str = Field(min_length=16)
     role: Literal["owner", "editor", "viewer"] = "editor"
     teams: list[str] = Field(default_factory=list)
+    disabled: bool = False
+
+    @field_validator("teams")
+    @classmethod
+    def valid_teams(cls, value):
+        import re
+
+        if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", team) for team in value):
+            raise ValueError("Invalid team name")
+        return sorted(set(value))
 
 
 class Config(StrictModel):
     users: list[User] = Field(min_length=1)
+    admin_ids: list[str] | None = None
+    audit: list[dict] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def administrators(self):
+        if self.admin_ids is None:
+            self.admin_ids = [u.id for u in self.users if u.role == "owner"][:1]
+        if any(uid not in {u.id for u in self.users} for uid in self.admin_ids):
+            raise ValueError("Unknown administrator")
+        return self
 
     @field_validator("users")
     @classmethod
@@ -38,9 +58,26 @@ class AccessRules(StrictModel):
     viewers: list[str] = Field(default_factory=list)
 
 
+class SourceReference(StrictModel):
+    kind: Literal["conversation", "document", "task", "url", "memory"]
+    reference: str = Field(min_length=1, max_length=2000)
+    label: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def safe_reference(self):
+        from urllib.parse import urlsplit
+
+        if self.kind == "url":
+            parsed = urlsplit(self.reference)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username:
+                raise ValueError("Source URLs must be HTTP(S), without embedded credentials")
+        return self
+
+
 class PerspectiveInput(StrictModel):
     interpretation: str = Field(min_length=1, max_length=20000)
     confidence: float = Field(default=1.0, ge=0, le=1, allow_inf_nan=False)
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
 
 
 class StoreInput(StrictModel):
@@ -51,6 +88,16 @@ class StoreInput(StrictModel):
     access_rules: AccessRules | None = None
     perspective: PerspectiveInput | None = None
     timestamp: datetime | None = None
+    sources: list[SourceReference] = Field(default_factory=list, max_length=50)
+    expires_at: datetime | None = None
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("expires_at")
+    @classmethod
+    def aware_expiry(cls, value):
+        if value is not None and value.tzinfo is None:
+            raise ValueError("expires_at must include a timezone")
+        return value
 
     @field_validator("timestamp")
     @classmethod
@@ -82,6 +129,7 @@ class ResolveInput(StrictModel):
     perspective_id: str
     reason: str = Field(min_length=1, max_length=10000)
     expected_version: int = Field(ge=1)
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
 
 
 class ArchiveInput(StrictModel):
@@ -92,3 +140,31 @@ class ArchiveInput(StrictModel):
 
 class AccessInput(ArchiveInput):
     access_rules: AccessRules
+
+
+class ProvenanceInput(ArchiveInput):
+    sources: list[SourceReference] = Field(min_length=1, max_length=50)
+
+
+class LifecycleInput(ArchiveInput):
+    expires_at: datetime | None = None
+    superseded_by: str | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def aware_expiry(cls, value):
+        return StoreInput.aware_expiry(value)
+
+
+class AgentCreate(StrictModel):
+    id: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_.@-]+$")
+    role: Literal["owner", "editor", "viewer"] = "editor"
+    teams: list[str] = Field(default_factory=list)
+    is_admin: bool = False
+
+
+class AgentUpdate(StrictModel):
+    role: Literal["owner", "editor", "viewer"]
+    teams: list[str]
+    disabled: bool = False
+    is_admin: bool = False

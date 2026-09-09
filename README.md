@@ -1,6 +1,6 @@
 # Memora
 
-A working Python 3.11+ memory layer for multiple agents in one workspace. Memora exposes **nine MCP tools over stdio** and **nine authenticated HTTP memory routes**. It stores events, event-wide ACLs, perspective variants, arbitration history, and access timestamps in JSON.
+A working Python 3.11+ memory layer for multiple agents in one workspace. Memora includes a browser console, **nine MCP tools over stdio**, and **nine authenticated HTTP memory routes**. It stores events, event-wide ACLs, perspective variants, arbitration history, and access timestamps in JSON.
 
 ## Quick start
 
@@ -16,9 +16,22 @@ uv run memora serve
 
 `init` creates `memora.local.json` with random tokens for `agent_1`, `agent_2`, and a read-only `viewer`; it refuses to overwrite an existing file. The demo starts two real MCP processes, writes shared and private memories, appends competing perspectives concurrently, and records an arbitration. Its data remains in `data/`. The evaluation uses a disposable directory and never modifies your workspace memories.
 
-The HTTP service listens on `http://127.0.0.1:8000`. `GET /health` is the only unauthenticated route. Stop the foreground server with Ctrl+C.
+The HTTP service listens on `http://127.0.0.1:8000`. Opening `/` shows the memory console. API discovery is available at `/api`. The console shell, static assets, API discovery, and `/health` are unauthenticated; memory data and tool calls require an agent token. Stop the foreground server with Ctrl+C.
 
 Without uv: `python -m pip install -e ".[dev]"`, then use `memora` in place of `uv run memora`. `uv.lock` records the tested dependency versions; the official [MCP Python SDK maintenance line](https://py.sdk.modelcontextprotocol.io/v1/) is pinned below version 2.
+
+## Browser console
+
+Open `http://127.0.0.1:8000/`, choose **Connect agent**, and paste that agent's token from `memora.local.json`. Tokens remain only in page memory; refreshing, switching agents, or disconnecting clears the previous session's memories and response data. The server never sends the identity configuration or tokens to the browser.
+
+- **Memories:** search content and interpretations, filter by exact tag or context, page through accessible events, and inspect perspectives, ACLs, and timestamps. **New memory** stores an event with optional sharing rules and an initial interpretation.
+- **Conflicts:** focus on events with multiple interpretations on the current results page, inspect the selected winner, and prepare a resolution with the current event version.
+- **Tool explorer:** discover all nine MCP tools, inspect their input schemas, edit JSON arguments, execute a call, and see its full structured result or error. Detail actions prefill the relevant event and perspective IDs.
+- **MCP response:** inspect or copy the most recent tool result. Supporting metric refreshes do not replace the result of a write you just performed.
+
+The browser uses an authenticated HTTP bridge to the **same official MCP SDK tool handlers** used by stdio agents. It displays actual `CallToolResult` envelopes, including `content`, `structuredContent`, and `isError`. It does not intercept conversations from external MCP clients or claim to show their historical protocol traffic. `GET /console/identity`, `GET /console/tools`, and `POST /console/call` all require bearer authentication. The bridge binds the SDK server to that identity; a JSON argument cannot select another user.
+
+The frontend is served directly by FastAPI, with no separate Node server, external fonts, or client-side build required. CSS adapts to narrow screens. CSP, disabled caching, safe text rendering, and session-generation checks prevent stored markup execution and stale responses repopulating a disconnected session.
 
 ## Connect an MCP client
 
@@ -117,7 +130,7 @@ Each operation acquires a process/thread-safe lock, loads the latest JSON into m
 
 This is a small-workspace implementation: reads scan events, auditing grows without rotation, and successful retrievals rewrite JSON. Process-crash recovery is tested; full power-loss durability and cross-machine/network-filesystem locking are not promised. Keep the active data directory on one machine, outside synchronized folders when possible. For backups, stop all processes and copy the entire data directory, including any journal. Do not edit individual data files while the server runs.
 
-The main brief's JSON requirement takes precedence over the later SQLite suggestion. A PostgreSQL migration should replace the storage/service transaction boundary with event, perspective, arbitration, and audit tables plus row locking and version-checked updates. Stable event/perspective IDs, separate transport adapters, and centralized ACL policy keep that migration contained. Encryption, warm/cold tiers, multi-tenancy, automatic adjudication, dashboards, and external metrics remain deferred.
+The main brief's JSON requirement takes precedence over the later SQLite suggestion. A PostgreSQL migration should replace the storage/service transaction boundary with event, perspective, arbitration, and audit tables plus row locking and version-checked updates. Stable event/perspective IDs, separate transport adapters, and centralized ACL policy keep that migration contained. Encryption, warm/cold tiers, multi-tenancy, automatic adjudication, and external metrics remain deferred.
 
 ## Evaluation and tests
 
@@ -126,6 +139,9 @@ uv run memora evaluate --output evaluation-report.json
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
+npm ci
+npm test
+npm run check
 ```
 
 The bundled fixture has eight events, four identities, eight queries, private/shared/team cases, and two conflicting events. Relevance and allowed-event labels are explicitly authored in `src/memora/fixtures/demo.json`; the scorer does not call the ACL engine to determine ground truth. The standard run measures 100% recall, 100% precision, 0% privacy leakage, and a 25% conflict rate on this small deterministic fixture. These results do not establish semantic retrieval quality on arbitrary workloads.
@@ -140,9 +156,8 @@ Every report includes a separate negative control with one injected private even
 
 Live `/memory/stats` uses caller-specific audit observations for leakage and freshness. Its leakage check is an access-time internal consistency check, not independent benchmark ground truth. Recall is `null` without labels; privacy/freshness are `null` without observations. `memora stats` reads the same caller-scoped metrics using `MEMORA_TOKEN`.
 
-Tests exercise identity spoofing, viewer restrictions, team access, ACL revocation, private metadata isolation, archival, stale arbitration, reopening, persistence restarts, interrupted commits, concurrent writers, HTTP routes, and two actual MCP subprocesses using the official client SDK. CI is configured for Python 3.11 and 3.13 on Windows and Linux.
+Tests exercise identity spoofing, viewer restrictions, team access, ACL revocation, private metadata isolation, archival, stale arbitration, reopening, persistence restarts, interrupted commits, concurrent writers, HTTP routes, the console SDK bridge, and two actual MCP subprocesses using the official client SDK. Frontend DOM tests cover connecting, safe rendering, creating memories, tool errors, viewer restrictions, and late-response isolation after disconnect. Node dependencies are needed only for frontend tests and formatting. CI is configured for Python 3.11 and 3.13 on Windows and Linux, with a separate frontend test job.
 
 ## Two-week delivery follow-through
 
 The requested MVP is implemented here. For rollout: use days 1–3 to connect the target agents and add real labeled memories, days 4–6 to exercise human arbitration and access reviews, days 7–8 to test backups and expected workspace size, and days 9–10 for acceptance fixes and handoff. The remaining days provide integration buffer. Expand the fixture before treating the demonstrated recall as a production quality target.
-

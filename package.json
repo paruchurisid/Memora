@@ -1,0 +1,13 @@
+{
+  "name": "memora-console",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/frontend.test.cjs",
+    "format": "prettier --write src/memora/static/*.{html,css,js} tests/frontend.test.cjs",
+    "check": "node --check src/memora/static/app.js && node --check src/memora/static/buildout.js"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "prettier": "3.6.2"
+  }
+}

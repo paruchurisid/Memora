@@ -7,3 +7,4 @@ data/
 memora.local.json
 *.log
 dist/
+node_modules/
