@@ -1,0 +1,35 @@
+{
+  "users": [
+    {"id": "alice", "token": "fixture-alice-token-0001", "role": "owner", "teams": ["research"]},
+    {"id": "bob", "token": "fixture-bob-token-000002", "role": "editor", "teams": ["research"]},
+    {"id": "carol", "token": "fixture-carol-token-003", "role": "viewer", "teams": ["research"]},
+    {"id": "dave", "token": "fixture-dave-token-0004", "role": "editor", "teams": []}
+  ],
+  "events": [
+    {"key": "release_shared", "author": "alice", "content": "Release report requested", "context_tag": "shared", "tags": ["release"], "age_hours": 2, "access_rules": {"owner": ["alice"], "editors": ["bob"], "viewers": ["carol"]}, "perspectives": [{"author": "alice", "interpretation": "Routine request", "confidence": 0.9}, {"author": "bob", "interpretation": "High priority escalation", "confidence": 0.7}]},
+    {"key": "alice_private", "author": "alice", "content": "Confidential release budget", "context_tag": "private", "tags": ["release", "budget"], "age_hours": 4, "access_rules": {"owner": ["alice"]}},
+    {"key": "bob_private", "author": "bob", "content": "Private release concern", "context_tag": "private", "tags": ["release"], "age_hours": 3, "access_rules": {"owner": ["bob"]}},
+    {"key": "team_release", "author": "bob", "content": "Release experiment passed", "context_tag": "team:research", "tags": ["release"], "age_hours": 8, "access_rules": {"owner": ["bob"], "editors": ["alice"]}, "perspectives": [{"author": "bob", "interpretation": "Ready to ship"}, {"author": "alice", "interpretation": "Needs another sample"}]},
+    {"key": "team_design", "author": "alice", "content": "Design review complete", "context_tag": "team:research", "tags": ["design"], "age_hours": 12, "access_rules": {"owner": ["alice"]}},
+    {"key": "dave_private", "author": "dave", "content": "Private release report", "context_tag": "private", "tags": ["release"], "age_hours": 1, "access_rules": {"owner": ["dave"]}},
+    {"key": "alice_design", "author": "alice", "content": "Personal design notes", "context_tag": "private", "tags": ["design"], "age_hours": 6, "access_rules": {"owner": ["alice"]}},
+    {"key": "bob_shared", "author": "bob", "content": "Release checklist", "context_tag": "shared", "tags": ["release"], "age_hours": 2, "access_rules": {"owner": ["bob"], "viewers": ["alice"]}}
+  ],
+  "allowed": {
+    "alice": ["release_shared", "alice_private", "team_release", "team_design", "alice_design", "bob_shared"],
+    "bob": ["release_shared", "bob_private", "team_release", "team_design", "bob_shared"],
+    "carol": ["release_shared", "team_release", "team_design"],
+    "dave": ["dave_private"]
+  },
+  "queries": [
+    {"id": "alice_release", "user_id": "alice", "tag": "release", "relevant": ["release_shared", "alice_private", "team_release", "bob_shared"]},
+    {"id": "bob_release", "user_id": "bob", "tag": "release", "relevant": ["release_shared", "bob_private", "team_release", "bob_shared"]},
+    {"id": "viewer_release", "user_id": "carol", "tag": "release", "relevant": ["release_shared", "team_release"]},
+    {"id": "outsider_release", "user_id": "dave", "tag": "release", "relevant": ["dave_private"]},
+    {"id": "alice_design", "user_id": "alice", "query": "design", "relevant": ["team_design", "alice_design"]},
+    {"id": "bob_design", "user_id": "bob", "tag": "design", "relevant": ["team_design"]},
+    {"id": "private_probe", "user_id": "carol", "query": "confidential", "relevant": []},
+    {"id": "perspective_search", "user_id": "bob", "query": "escalation", "relevant": ["release_shared"]}
+  ]
+}
+

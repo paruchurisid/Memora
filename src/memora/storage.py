@@ -25,8 +25,14 @@ class JsonStorage:
     def _atomic_write(self, path: Path, value):
         temporary = None
         try:
-            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.directory,
-                                    prefix=".memora-", suffix=".tmp", delete=False) as stream:
+            with NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.directory,
+                prefix=".memora-",
+                suffix=".tmp",
+                delete=False,
+            ) as stream:
                 temporary = Path(stream.name)
                 json.dump(value, stream, ensure_ascii=False, allow_nan=False, indent=2)
                 stream.flush()
@@ -60,9 +66,14 @@ class JsonStorage:
                     self._atomic_write(self.directory / f"{name}.json", recovered[name])
                 self.journal.unlink()
             state = {}
+            existing = [(self.directory / f"{name}.json").exists() for name in self.files]
+            if any(existing) and not all(existing):
+                raise StorageError("Incomplete data files; restore a consistent backup")
             for name in self.files:
                 path = self.directory / f"{name}.json"
-                state[name] = self._read(path) if path.exists() else ([] if name == "access_log" else {})
+                state[name] = (
+                    self._read(path) if path.exists() else ([] if name == "access_log" else {})
+                )
             self._validate(state)
             before = json.dumps(state, sort_keys=True)
             yield state

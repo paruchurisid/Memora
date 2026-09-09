@@ -1,0 +1,98 @@
+{
+  "recall_accuracy": 1.0,
+  "retrieval_precision": 1.0,
+  "privacy_leakage_pct": 0.0,
+  "relevant_observations": 15,
+  "retrieved_observations": 15,
+  "unauthorized_observations": 0,
+  "cases": [
+    {
+      "case_id": "alice_release",
+      "recall": 1.0,
+      "returned": [
+        "alice_private",
+        "bob_shared",
+        "release_shared",
+        "team_release"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "bob_release",
+      "recall": 1.0,
+      "returned": [
+        "bob_private",
+        "bob_shared",
+        "release_shared",
+        "team_release"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "viewer_release",
+      "recall": 1.0,
+      "returned": [
+        "release_shared",
+        "team_release"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "outsider_release",
+      "recall": 1.0,
+      "returned": [
+        "dave_private"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "alice_design",
+      "recall": 1.0,
+      "returned": [
+        "alice_design",
+        "team_design"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "bob_design",
+      "recall": 1.0,
+      "returned": [
+        "team_design"
+      ],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "private_probe",
+      "recall": null,
+      "returned": [],
+      "missing": [],
+      "unauthorized": []
+    },
+    {
+      "case_id": "perspective_search",
+      "recall": 1.0,
+      "returned": [
+        "release_shared"
+      ],
+      "missing": [],
+      "unauthorized": []
+    }
+  ],
+  "total_events": 8,
+  "conflict_rate": 0.25,
+  "avg_event_freshness_hours": 4.9334438434074075,
+  "source": "isolated_fixture_run",
+  "privacy_negative_control": {
+    "injected_unauthorized_events": 1,
+    "detected_unauthorized_events": 1,
+    "privacy_leakage_pct": 50.0
+  },
+  "passed": true
+}

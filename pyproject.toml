@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "memora-mcp"
 version = "0.1.0"
 description = "A shared, permission-aware memory layer for agents"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["mcp>=1.26,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "filelock>=3.18,<4", "pydantic>=2.11,<3"]
 
@@ -18,6 +19,9 @@ memora = "memora.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/memora"]
 
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/README.md", "/pyproject.toml", "/uv.lock"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
@@ -25,3 +29,8 @@ testpaths = ["tests"]
 target-version = "py311"
 line-length = 100
 
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
