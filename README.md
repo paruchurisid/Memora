@@ -17,17 +17,34 @@ Edit `docs/backlog.json` for priorities and status, and Markdown guides/changelo
 
 ## Application quick start
 
-From this directory, with [uv](https://docs.astral.sh/uv/) installed:
+From this directory, with [uv](https://docs.astral.sh/uv/) installed, install the application and documentation dependencies:
 
 ```sh
-uv sync --frozen --extra dev
+uv sync --frozen --extra dev --extra docs
+```
+
+Initialize the local identity configuration once, then start the application server in one terminal:
+
+```sh
 uv run memora init
-uv run memora evaluate
-uv run python examples/multi_agent_demo.py
 uv run memora serve
 ```
 
-`init` creates `memora.local.json` with random tokens for `agent_1`, `agent_2`, and a read-only `viewer`; it refuses to overwrite an existing file. The demo starts two real MCP processes, writes shared and private memories, appends competing perspectives concurrently, and records an arbitration. Its data remains in `data/`. The evaluation uses a disposable directory and never modifies your workspace memories.
+In a second terminal, run the two-agent demo:
+
+```sh
+uv run python examples/multi_agent_demo.py
+```
+
+The demo starts two real MCP processes, writes shared and private memories, appends competing perspectives concurrently, and records an arbitration. Its data remains in `data/`. To run the isolated evaluation instead, use `uv run memora evaluate`; it uses a disposable directory and never modifies your workspace memories.
+
+To run the internal documentation wiki, use a third terminal:
+
+```sh
+uv run --extra docs mkdocs serve --dev-addr 127.0.0.1:8001
+```
+
+Then open `http://127.0.0.1:8001/`. The wiki watches `docs/`, `mkdocs.yml`, and the generated reference sources and rebuilds when they change.
 
 The HTTP service listens on `http://127.0.0.1:8000`. Opening `/` shows the memory console. API discovery is available at `/api`. The console shell, static assets, API discovery, and `/health` are unauthenticated; memory data and tool calls require an agent token. Stop the foreground server with Ctrl+C.
 
