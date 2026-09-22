@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query, Request
@@ -97,6 +98,16 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             raise MemoryError("Bearer token required", 401)
         return service.identities.authenticate(credentials.credentials)
 
+    def shared_context_identity(
+        request: Request,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ):
+        """Use Memora auth when available; allow friendly local Ollama use otherwise."""
+        if credentials is not None:
+            return service.identities.authenticate(credentials.credentials)
+        participant = (request.headers.get("X-Memora-Participant") or "You").strip()[:80]
+        return SimpleNamespace(id=participant or "You")
+
     def reader(user_id: str | None = None, user=Depends(identity)):
         service.identities.bind(user, user_id)
         return user
@@ -136,20 +147,23 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         return RedirectResponse("/", status_code=307)
 
     @app.get("/shared-context/api/state")
-    def shared_context_state(user=Depends(identity)):
+    def shared_context_state(user=Depends(shared_context_identity)):
         shared_context._ensure_user(user.id)
         return {"state": shared_context.snapshot(), "user": user.id}
 
     @app.post("/shared-context/api/toggle")
-    def shared_context_toggle(request: dict, user=Depends(identity)):
+    def shared_context_toggle(request: dict, user=Depends(shared_context_identity)):
         share = request.get("share")
         if not isinstance(share, bool):
             raise MemoryError("Expected a boolean share value", 422)
-        shared_context.toggle(user.id, share)
+        participant = request.get("participant") if isinstance(request.get("participant"), str) else user.id
+        shared_context.toggle(participant.strip()[:80] or user.id, share)
         return {"state": shared_context.snapshot()}
 
     @app.post("/shared-context/api/chat")
-    def shared_context_chat(request: dict, user=Depends(identity)):
+    def shared_context_chat(request: dict, user=Depends(shared_context_identity)):
+        participant = request.get("participant") if isinstance(request.get("participant"), str) else user.id
+        participant = participant.strip()[:80] or user.id
         prompt = request.get("prompt") if isinstance(request.get("prompt"), str) else ""
         prompt = prompt.strip()
         if not prompt:
@@ -157,13 +171,13 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         if len(prompt) > 4000:
             raise MemoryError("Prompt is too long", 422)
         try:
-            reply = shared_context.chat(user.id, prompt)
+            reply = shared_context.chat(participant, prompt)
         except RuntimeError as exc:
             raise MemoryError(str(exc), 502) from exc
         return {"state": shared_context.snapshot(), "reply": reply}
 
     @app.post("/shared-context/api/reset")
-    def shared_context_reset(user=Depends(identity)):
+    def shared_context_reset(user=Depends(shared_context_identity)):
         shared_context.reset()
         return {"state": shared_context.snapshot()}
 

@@ -67,10 +67,12 @@ function stale() {
   return new DOMException("The agent connection changed.", "AbortError");
 }
 async function request(path, options = {}, token = state.token) {
+  const auth = token ? { Authorization: `Bearer ${token}` } : {};
   const response = await fetch(path, {
     ...options,
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...auth,
+      "X-Memora-Participant": state.user?.id || "You",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
@@ -153,7 +155,7 @@ function reset() {
   state.sharedContext = null;
   if ($("#shared-context-send")) $("#shared-context-send").disabled = true;
   if ($("#shared-context-mode")) $("#shared-context-mode").textContent = "DISCONNECTED";
-  if ($("#shared-context-status")) $("#shared-context-status").textContent = "Connect an agent to begin.";
+  if ($("#shared-context-status")) $("#shared-context-status").textContent = "Ready for your first message.";
   state.offset = 0;
   state.hasNext = false;
   $("#identity-name").textContent = "No workspace identity";
@@ -432,19 +434,18 @@ function renderSharedContext() {
   $("#shared-context-graph").innerHTML = `<div class="context-graph-canvas"><div class="context-column">${userNode}<div class="context-branches">${branches || '<p class="section-empty">No private chats yet.</p>'}</div></div><div class="context-bridge" aria-hidden="true">⇢</div><div class="context-column">${sharedNode}<div class="context-branches">${sharedBranches || '<p class="section-empty">No notes shared yet.</p>'}</div></div></div>`;
 }
 async function loadSharedContext() {
-  if (!state.user) return;
   try {
     const result = await request("/shared-context/api/state");
     state.sharedContext = result.state;
     $("#shared-context-share").checked = Boolean(state.sharedContext.share?.[state.user.id]);
     $("#shared-context-mode").textContent = state.sharedContext.mode.toUpperCase();
-    $("#shared-context-status").textContent = `Connected as ${state.user.id}`;
+    $("#shared-context-status").textContent = state.user ? `Chatting as ${state.user.id}` : "Chatting locally";
     $("#shared-context-send").disabled = false;
     renderSharedContext();
   } catch (error) {
     if (error.message.includes("Bearer token")) {
       notice("Choose a workspace identity first to use Shared context.", true);
-      connectDialog();
+      if (state.user) connectDialog();
     } else report(error);
   }
 }
@@ -528,7 +529,7 @@ function showView(view) {
       state.events.find((e) => e.perspectives.length > 1) ?? null;
   renderList();
   renderDetail();
-  if (view === "shared-context" && state.user) loadSharedContext();
+  if (view === "shared-context") loadSharedContext();
   buildout?.view(view);
   if (
     state.user &&
