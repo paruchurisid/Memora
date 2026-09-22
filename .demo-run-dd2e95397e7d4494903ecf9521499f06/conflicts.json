@@ -1,0 +1,45 @@
+{
+  "evt_120ba7ea32844e9892f1ecf9c0a85de6": {
+    "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+    "created_at": "2026-09-15T23:07:25.163843+00:00",
+    "resolutions": [
+      {
+        "winner": "per_9e0b8b420b0a423f944eff2679620a7e",
+        "winner_author": "agent_1",
+        "arbitrated_by": "agent_1",
+        "reason": "Demo arbitration confirms routine request",
+        "resolved_at": "2026-09-15T23:07:25.320583+00:00",
+        "event_version": 3,
+        "evidence": []
+      }
+    ],
+    "perspectives": [
+      {
+        "id": "per_9e0b8b420b0a423f944eff2679620a7e",
+        "author": "agent_1",
+        "interpretation": "Routine request",
+        "confidence": 0.9,
+        "evidence": [],
+        "timestamp": "2026-09-15T23:07:24.999020+00:00"
+      },
+      {
+        "id": "per_57c02706eb3049cc8525de19bd9ce6c0",
+        "author": "agent_2",
+        "interpretation": "High-priority escalation",
+        "confidence": 0.7,
+        "evidence": [],
+        "timestamp": "2026-09-15T23:07:25.163843+00:00"
+      }
+    ],
+    "resolution": {
+      "winner": "per_9e0b8b420b0a423f944eff2679620a7e",
+      "winner_author": "agent_1",
+      "arbitrated_by": "agent_1",
+      "reason": "Demo arbitration confirms routine request",
+      "resolved_at": "2026-09-15T23:07:25.320583+00:00",
+      "event_version": 3,
+      "evidence": []
+    },
+    "updated_at": "2026-09-15T23:07:25.320583+00:00"
+  }
+}

@@ -52,7 +52,18 @@ def test_identity_does_not_disclose_token_or_other_users(console, service):
 
 def test_sdk_discovery_and_response_envelope(console, service):
     tools = console.get("/console/tools", headers=headers(service)).json()
-    assert len(tools) == 13
+    assert len(tools) == 22
+    assert {
+        "memory.query",
+        "memory.propose",
+        "memory.diff",
+        "memory.commit",
+        "memory.forget",
+        "memory.branch",
+        "memory.merge",
+        "memory.revert",
+        "memory.publish",
+    } <= {tool["name"] for tool in tools}
     assert all(tool["inputSchema"]["type"] == "object" for tool in tools)
     stored = call(console, service, "store", {"content": "Browser memory", "tags": ["console"]})
     assert stored["isError"] is False

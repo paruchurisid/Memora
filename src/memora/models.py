@@ -156,6 +156,112 @@ class LifecycleInput(ArchiveInput):
         return StoreInput.aware_expiry(value)
 
 
+class MemoryQueryInput(StrictModel):
+    query: str = Field(default="", max_length=10000)
+    tag: str | None = None
+    context_tag: str | None = None
+    limit: int = Field(default=100, ge=1, le=1000)
+    offset: int = Field(default=0, ge=0)
+    mode: Literal["lexical", "semantic", "hybrid"] = "lexical"
+    as_of: str | None = None
+    knowledge_cutoff: str | None = None
+    include_inactive: bool = False
+    conflicts_only: bool = False
+    response_audience: Literal["private", "team"] = "private"
+
+
+class MemoryProposalInput(StrictModel):
+    event_id: str
+    interpretation: str = Field(min_length=1, max_length=20000)
+    confidence: float = Field(default=1.0, ge=0, le=1, allow_inf_nan=False)
+    expected_version: int | None = Field(default=None, ge=1)
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
+
+
+class MemoryCommitInput(StrictModel):
+    event_id: str
+    perspective_id: str
+    reason: str = Field(min_length=1, max_length=10000)
+    expected_version: int = Field(ge=1)
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
+
+
+class MemoryDiffInput(StrictModel):
+    event_id: str
+    from_version: int = Field(ge=1)
+    to_version: int = Field(ge=1)
+
+
+class MemoryForgetInput(StrictModel):
+    event_id: str
+
+
+class ClaimOperation(StrictModel):
+    op: Literal["assert_claim", "supersede_claim", "retract_claim", "accept_decision"]
+    subject: str = Field(min_length=1, max_length=200)
+    predicate: str = Field(min_length=1, max_length=200)
+    value: str | int | float | bool | None = None
+    claim_id: str | None = None
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
+
+
+class BranchCreateInput(StrictModel):
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9._/-]+$")
+    from_commit: str | None = None
+
+
+class ProposalCreateInput(StrictModel):
+    branch_id: str | None = None
+    base_head: str | None = None
+    operations: list[ClaimOperation] = Field(default_factory=list, max_length=100)
+    message: str = Field(default="", max_length=1000)
+    event_id: str | None = None
+    interpretation: str | None = None
+    confidence: float = Field(default=1.0, ge=0, le=1, allow_inf_nan=False)
+    expected_version: int | None = Field(default=None, ge=1)
+    evidence: list[SourceReference] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def valid_target(self):
+        if self.branch_id:
+            if not self.base_head or not self.operations or not self.message:
+                raise ValueError("Branch proposals require base_head, operations, and message")
+        elif not self.event_id or not self.interpretation:
+            raise ValueError("Memory proposals require event_id and interpretation")
+        return self
+
+
+class CommitGraphInput(StrictModel):
+    branch_id: str
+    expected_head: str
+    operations: list[ClaimOperation] = Field(default_factory=list, max_length=100)
+    message: str = Field(min_length=1, max_length=1000)
+    proposal_id: str | None = None
+
+
+class MergeInput(StrictModel):
+    source_branch: str
+    target_branch: str
+    expected_source_head: str
+    expected_target_head: str
+    message: str = Field(min_length=1, max_length=1000)
+
+
+class RevertInput(StrictModel):
+    branch_id: str
+    commit_id: str
+    expected_head: str
+    message: str = Field(min_length=1, max_length=1000)
+
+
+class PublishInput(StrictModel):
+    branch_id: str
+    expected_head: str
+    content: str = Field(min_length=1, max_length=100000)
+    access_rules: AccessRules
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class AgentCreate(StrictModel):
     id: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_.@-]+$")
     role: Literal["owner", "editor", "viewer"] = "editor"

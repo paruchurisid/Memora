@@ -1,0 +1,422 @@
+[
+  {
+    "id": "acc_0b397222ab294666a29d9e7b4cc81469",
+    "user_id": "agent_2",
+    "action": "store",
+    "timestamp": "2026-09-15T23:07:24.620981+00:00",
+    "returned_ids": [
+      "evt_89eed3264bf64d91b55c80b7cc4eae19"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_6135aa0255404d9485adf8e186c0d3f5",
+    "user_id": "agent_2",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:24.681205+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "store",
+    "arguments": {
+      "content": "Private agent notes",
+      "tags": [
+        "demo-private"
+      ]
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"id\": \"evt_89eed3264bf64d91b55c80b7cc4eae19\",\n  \"status\": \"stored\",\n  \"version\": 1\n}"
+        }
+      ],
+      "structuredContent": {
+        "id": "evt_89eed3264bf64d91b55c80b7cc4eae19",
+        "status": "stored",
+        "version": 1
+      },
+      "isError": false
+    },
+    "duration_ms": 42.52,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_89eed3264bf64d91b55c80b7cc4eae19"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_fd97dd529b0748d985cf2c4555a5b5c3",
+    "user_id": "agent_1",
+    "action": "conflicts",
+    "timestamp": "2026-09-15T23:07:24.744979+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": "evt_89eed3264bf64d91b55c80b7cc4eae19"
+  },
+  {
+    "id": "acc_fd6cfb0fc72244a2854c9096ba07d213",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:24.792822+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "conflicts",
+    "arguments": {
+      "event_id": "evt_89eed3264bf64d91b55c80b7cc4eae19"
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Error executing tool conflicts: Event not found"
+        }
+      ],
+      "isError": true
+    },
+    "duration_ms": 52.35,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_89eed3264bf64d91b55c80b7cc4eae19"
+    ],
+    "status": "error"
+  },
+  {
+    "id": "acc_d66d887ef8eb4c62a39b4991ef89efc9",
+    "user_id": "agent_1",
+    "action": "store",
+    "timestamp": "2026-09-15T23:07:24.861248+00:00",
+    "returned_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_7e54c7d6b1b54e8994c00b0e8fe217c0",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:24.927321+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "store",
+    "arguments": {
+      "content": "User requested release report",
+      "context_tag": "shared",
+      "tags": [
+        "demo",
+        "release"
+      ],
+      "access_rules": {
+        "owner": [
+          "agent_1"
+        ],
+        "editors": [
+          "agent_2"
+        ]
+      }
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"id\": \"evt_120ba7ea32844e9892f1ecf9c0a85de6\",\n  \"status\": \"stored\",\n  \"version\": 1\n}"
+        }
+      ],
+      "structuredContent": {
+        "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "status": "stored",
+        "version": 1
+      },
+      "isError": false
+    },
+    "duration_ms": 61.04,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_ca4bc3bd259c4909b1c84f8eaf7246ca",
+    "user_id": "agent_1",
+    "action": "add_perspective",
+    "timestamp": "2026-09-15T23:07:24.999020+00:00",
+    "returned_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_f690ab2715d54979a27473735a3cd00e",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:25.051551+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "add_perspective",
+    "arguments": {
+      "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+      "interpretation": "Routine request",
+      "confidence": 0.9
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"event_id\": \"evt_120ba7ea32844e9892f1ecf9c0a85de6\",\n  \"perspective_id\": \"per_9e0b8b420b0a423f944eff2679620a7e\",\n  \"version\": 2\n}"
+        }
+      ],
+      "structuredContent": {
+        "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "perspective_id": "per_9e0b8b420b0a423f944eff2679620a7e",
+        "version": 2
+      },
+      "isError": false
+    },
+    "duration_ms": 56.84,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_b0b02b7a199a43ba93dce17bd1009ac1",
+    "user_id": "agent_2",
+    "action": "add_perspective",
+    "timestamp": "2026-09-15T23:07:25.163843+00:00",
+    "returned_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_840014f0c4234832a16be8a2e1d4f5ab",
+    "user_id": "agent_2",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:25.250743+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "add_perspective",
+    "arguments": {
+      "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+      "interpretation": "High-priority escalation",
+      "confidence": 0.7
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"event_id\": \"evt_120ba7ea32844e9892f1ecf9c0a85de6\",\n  \"perspective_id\": \"per_57c02706eb3049cc8525de19bd9ce6c0\",\n  \"version\": 3\n}"
+        }
+      ],
+      "structuredContent": {
+        "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "perspective_id": "per_57c02706eb3049cc8525de19bd9ce6c0",
+        "version": 3
+      },
+      "isError": false
+    },
+    "duration_ms": 220.74,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_17b0be2606e74d74b363864c97fb97c9",
+    "user_id": "agent_1",
+    "action": "resolve_conflict",
+    "timestamp": "2026-09-15T23:07:25.320583+00:00",
+    "returned_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_0dad760e106948d69bb1aef94b54d95c",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:25.383602+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "resolve_conflict",
+    "arguments": {
+      "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+      "perspective_id": "per_9e0b8b420b0a423f944eff2679620a7e",
+      "reason": "Demo arbitration confirms routine request",
+      "expected_version": 3
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"event_id\": \"evt_120ba7ea32844e9892f1ecf9c0a85de6\",\n  \"resolution\": {\n    \"winner\": \"per_9e0b8b420b0a423f944eff2679620a7e\",\n    \"winner_author\": \"agent_1\",\n    \"arbitrated_by\": \"agent_1\",\n    \"reason\": \"Demo arbitration confirms routine request\",\n    \"resolved_at\": \"2026-09-15T23:07:25.320583+00:00\",\n    \"event_version\": 3,\n    \"evidence\": []\n  },\n  \"version\": 4\n}"
+        }
+      ],
+      "structuredContent": {
+        "event_id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "resolution": {
+          "winner": "per_9e0b8b420b0a423f944eff2679620a7e",
+          "winner_author": "agent_1",
+          "arbitrated_by": "agent_1",
+          "reason": "Demo arbitration confirms routine request",
+          "resolved_at": "2026-09-15T23:07:25.320583+00:00",
+          "event_version": 3,
+          "evidence": []
+        },
+        "version": 4
+      },
+      "isError": false
+    },
+    "duration_ms": 55.4,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_c870c15c7dc84137bd0a05bf90e41878",
+    "user_id": "agent_1",
+    "action": "retrieve",
+    "timestamp": "2026-09-15T23:07:25.437230+00:00",
+    "returned_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "unauthorized_ids": [],
+    "denied_event_id": null
+  },
+  {
+    "id": "acc_f35ce3e306234bd48b896622651cbbe9",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:25.497125+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "retrieve",
+    "arguments": {
+      "tag": "demo"
+    },
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"id\": \"evt_120ba7ea32844e9892f1ecf9c0a85de6\",\n  \"timestamp\": \"2026-09-15T23:07:24.855544+00:00\",\n  \"created_at\": \"2026-09-15T23:07:24.855544+00:00\",\n  \"updated_at\": \"2026-09-15T23:07:25.320583+00:00\",\n  \"accessed_at\": \"2026-09-15T23:07:25.437230+00:00\",\n  \"archived_at\": null,\n  \"created_by\": \"agent_1\",\n  \"content\": \"User requested release report\",\n  \"context_tag\": \"shared\",\n  \"tags\": [\n    \"demo\",\n    \"release\"\n  ],\n  \"access_rules\": {\n    \"owner\": [\n      \"agent_1\"\n    ],\n    \"editors\": [\n      \"agent_2\"\n    ],\n    \"viewers\": []\n  },\n  \"perspectives\": [\n    {\n      \"id\": \"per_9e0b8b420b0a423f944eff2679620a7e\",\n      \"author\": \"agent_1\",\n      \"interpretation\": \"Routine request\",\n      \"confidence\": 0.9,\n      \"evidence\": [],\n      \"timestamp\": \"2026-09-15T23:07:24.999020+00:00\"\n    },\n    {\n      \"id\": \"per_57c02706eb3049cc8525de19bd9ce6c0\",\n      \"author\": \"agent_2\",\n      \"interpretation\": \"High-priority escalation\",\n      \"confidence\": 0.7,\n      \"evidence\": [],\n      \"timestamp\": \"2026-09-15T23:07:25.163843+00:00\"\n    }\n  ],\n  \"resolved_perspective\": \"per_9e0b8b420b0a423f944eff2679620a7e\",\n  \"archived\": false,\n  \"accessed_by\": [\n    \"agent_1\",\n    \"agent_2\"\n  ],\n  \"last_accessed\": \"2026-09-15T23:07:25.437230+00:00\",\n  \"version\": 4,\n  \"sources\": [],\n  \"expires_at\": null,\n  \"superseded_by\": null\n}"
+        }
+      ],
+      "structuredContent": {
+        "result": [
+          {
+            "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+            "timestamp": "2026-09-15T23:07:24.855544+00:00",
+            "created_at": "2026-09-15T23:07:24.855544+00:00",
+            "updated_at": "2026-09-15T23:07:25.320583+00:00",
+            "accessed_at": "2026-09-15T23:07:25.437230+00:00",
+            "archived_at": null,
+            "created_by": "agent_1",
+            "content": "User requested release report",
+            "context_tag": "shared",
+            "tags": [
+              "demo",
+              "release"
+            ],
+            "access_rules": {
+              "owner": [
+                "agent_1"
+              ],
+              "editors": [
+                "agent_2"
+              ],
+              "viewers": []
+            },
+            "perspectives": [
+              {
+                "id": "per_9e0b8b420b0a423f944eff2679620a7e",
+                "author": "agent_1",
+                "interpretation": "Routine request",
+                "confidence": 0.9,
+                "evidence": [],
+                "timestamp": "2026-09-15T23:07:24.999020+00:00"
+              },
+              {
+                "id": "per_57c02706eb3049cc8525de19bd9ce6c0",
+                "author": "agent_2",
+                "interpretation": "High-priority escalation",
+                "confidence": 0.7,
+                "evidence": [],
+                "timestamp": "2026-09-15T23:07:25.163843+00:00"
+              }
+            ],
+            "resolved_perspective": "per_9e0b8b420b0a423f944eff2679620a7e",
+            "archived": false,
+            "accessed_by": [
+              "agent_1",
+              "agent_2"
+            ],
+            "last_accessed": "2026-09-15T23:07:25.437230+00:00",
+            "version": 4,
+            "sources": [],
+            "expires_at": null,
+            "superseded_by": null
+          }
+        ]
+      },
+      "isError": false
+    },
+    "duration_ms": 52.88,
+    "transport": "stdio",
+    "event_ids": [
+      "evt_120ba7ea32844e9892f1ecf9c0a85de6"
+    ],
+    "status": "success"
+  },
+  {
+    "id": "acc_e45e95276aee437a9be33a9a528bddf3",
+    "user_id": "agent_1",
+    "action": "tool_call",
+    "timestamp": "2026-09-15T23:07:25.563850+00:00",
+    "returned_ids": [],
+    "unauthorized_ids": [],
+    "denied_event_id": null,
+    "tool": "stats",
+    "arguments": {},
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"recall_accuracy\": null,\n  \"recall_note\": \"Run memora evaluate with labeled fixtures to measure recall\",\n  \"privacy_leakage_pct\": 0.0,\n  \"privacy_observations\": 1,\n  \"avg_event_freshness_hours\": 0.00016157944444444446,\n  \"conflict_rate\": 1.0,\n  \"unresolved_conflicts\": 0,\n  \"total_events\": 1,\n  \"accessible_events\": 1,\n  \"scope\": \"authenticated_user; counts include archived events\"\n}"
+        }
+      ],
+      "structuredContent": {
+        "recall_accuracy": null,
+        "recall_note": "Run memora evaluate with labeled fixtures to measure recall",
+        "privacy_leakage_pct": 0.0,
+        "privacy_observations": 1,
+        "avg_event_freshness_hours": 0.00016157944444444446,
+        "conflict_rate": 1.0,
+        "unresolved_conflicts": 0,
+        "total_events": 1,
+        "accessible_events": 1,
+        "scope": "authenticated_user; counts include archived events"
+      },
+      "isError": false
+    },
+    "duration_ms": 22.23,
+    "transport": "stdio",
+    "event_ids": [],
+    "status": "success"
+  }
+]

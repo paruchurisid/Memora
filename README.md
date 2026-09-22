@@ -2,6 +2,8 @@
 
 A working Python 3.11+ memory layer for multiple agents in one workspace. Memora 0.2 includes a browser console, **13 MCP tools over stdio and authenticated Streamable HTTP**, and **12 authenticated HTTP memory routes**. It supports JSON or PostgreSQL, local semantic retrieval, revision history, provenance, activity, agent management, and benchmark history. See [BUILDOUT_PLAN.md](BUILDOUT_PLAN.md) for all nine implementation plans and measured outcomes.
 
+Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
+
 ## Internal documentation platform
 
 The engineering handbook is a separate, searchable site with architecture, operations, generated HTTP/MCP/schema references, a source map, changelog, and a prioritized **20-item backlog** (6 P0, 8 P1, 6 P2).
@@ -83,7 +85,7 @@ Each stdio process binds to its `MEMORA_TOKEN` identity and revalidates credenti
 }
 ```
 
-On macOS/Linux, the executable is `.venv/bin/python`. Configure a second agent with its own token and the same data directory. Tools are `store`, `retrieve`, `list`, `add_perspective`, `conflicts`, `resolve_conflict`, `archive`, `update_access`, `stats`, `add_sources`, `history`, `lifecycle`, and `activity`. All results include structured JSON; list results are wrapped in `{"result": [...]}` by the SDK.
+On macOS/Linux, the executable is `.venv/bin/python`. Configure a second agent with its own token and the same data directory. Tools are `store`, `retrieve`, `list`, `add_perspective`, `conflicts`, `resolve_conflict`, `archive`, `update_access`, `stats`, `add_sources`, `history`, `lifecycle`, and `activity`, plus `memory.query`, `memory.propose`, `memory.diff`, `memory.commit`, `memory.forget`, `memory.branch`, `memory.merge`, `memory.revert`, and `memory.publish`. All results include structured JSON; list results are wrapped in `{"result": [...]}` by the SDK.
 
 `memora serve` also exposes genuine Streamable HTTP MCP at `http://127.0.0.1:8000/mcp`. Configure the client with `Authorization: Bearer TOKEN`. Each request authenticates independently and validates Host/Origin. This is static bearer authentication, not an OAuth authorization server. No public deployment is included. For remote use, configure a TLS reverse proxy and network restrictions, and set `--public-url https://your-host.example` (or `MEMORA_PUBLIC_URL`) to the external origin. Loopback remains the default.
 
@@ -110,6 +112,11 @@ Invoke-RestMethod 'http://127.0.0.1:8000/memory/stats' -Headers $headers
 | Method | Route | Inputs |
 | --- | --- | --- |
 | POST | `/memory/store` | `content`, optional `context_tag`, `tags`, `access_rules`, `perspective`, event `timestamp` |
+| POST | `/memory/query` | Snapshot-wrapped authorized retrieval with freshness, citations, and conflicts |
+| POST | `/memory/propose` | Append an attributed proposal with optional evidence and expected version |
+| POST | `/memory/commit` | Owner-reviewed conflict resolution with expected version and rationale |
+| POST | `/memory/diff` | Permission-filtered semantic field diff between recorded revisions |
+| POST | `/memory/forget` | Owner-authorized payload purge with an auditable tombstone |
 | GET | `/memory/retrieve` | `query`, exact `tag`, `context_tag`, `include_archived`, `limit`, `offset` |
 | GET | `/memory/list` | Same filters and pagination, without `query` |
 | POST | `/memory/perspectives` | `event_id`, `interpretation`, `confidence`, optional `expected_version` |

@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
@@ -17,15 +17,27 @@ from .models import (
     AgentCreate,
     AgentUpdate,
     ArchiveInput,
+    BranchCreateInput,
+    CommitGraphInput,
     LifecycleInput,
+    MemoryCommitInput,
+    MemoryDiffInput,
+    MemoryForgetInput,
+    MemoryProposalInput,
+    MemoryQueryInput,
+    MergeInput,
     PerspectiveInput,
     PerspectiveRequest,
+    ProposalCreateInput,
     ProvenanceInput,
+    PublishInput,
     ResolveInput,
+    RevertInput,
     StoreInput,
 )
 from .remote import remote_app
 from .storage import StorageError
+from .shared_context import SharedContext
 
 
 def create_app(service, public_url="http://127.0.0.1:8000"):
@@ -47,6 +59,7 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     bearer = HTTPBearer(auto_error=False)
     console = ConsoleBridge(service)
     benchmarks = Benchmarks(service)
+    shared_context = SharedContext()
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -114,6 +127,45 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
                 if route.path.startswith("/memory/")
             ],
         }
+
+    @app.get("/shared-context")
+    def shared_context_page():
+        # Shared Context is now an authenticated tab in the main console.
+        # Keep this URL as a friendly compatibility redirect instead of
+        # exposing a second page with a separate token prompt.
+        return RedirectResponse("/", status_code=307)
+
+    @app.get("/shared-context/api/state")
+    def shared_context_state(user=Depends(identity)):
+        shared_context._ensure_user(user.id)
+        return {"state": shared_context.snapshot(), "user": user.id}
+
+    @app.post("/shared-context/api/toggle")
+    def shared_context_toggle(request: dict, user=Depends(identity)):
+        share = request.get("share")
+        if not isinstance(share, bool):
+            raise MemoryError("Expected a boolean share value", 422)
+        shared_context.toggle(user.id, share)
+        return {"state": shared_context.snapshot()}
+
+    @app.post("/shared-context/api/chat")
+    def shared_context_chat(request: dict, user=Depends(identity)):
+        prompt = request.get("prompt") if isinstance(request.get("prompt"), str) else ""
+        prompt = prompt.strip()
+        if not prompt:
+            raise MemoryError("Prompt must not be empty", 422)
+        if len(prompt) > 4000:
+            raise MemoryError("Prompt is too long", 422)
+        try:
+            reply = shared_context.chat(user.id, prompt)
+        except RuntimeError as exc:
+            raise MemoryError(str(exc), 502) from exc
+        return {"state": shared_context.snapshot(), "reply": reply}
+
+    @app.post("/shared-context/api/reset")
+    def shared_context_reset(user=Depends(identity)):
+        shared_context.reset()
+        return {"state": shared_context.snapshot()}
 
     @app.get("/console/identity")
     def console_identity(user=Depends(identity)):
@@ -184,6 +236,97 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     @app.post("/memory/store", status_code=201)
     def store(request: StoreInput, user=Depends(identity)):
         return service.store(user, request)
+
+    @app.post("/memory/query")
+    def memory_query(request: MemoryQueryInput, user=Depends(identity)):
+        return service.query(user, request)
+
+    @app.post("/memory/propose", status_code=201)
+    def memory_propose(request: MemoryProposalInput, user=Depends(identity)):
+        return service.add_perspective(
+            user,
+            request.event_id,
+            PerspectiveInput(
+                interpretation=request.interpretation,
+                confidence=request.confidence,
+                evidence=request.evidence,
+            ),
+            request.expected_version,
+        )
+
+    @app.post("/memory/commit")
+    def memory_commit(request: MemoryCommitInput, user=Depends(identity)):
+        return service.resolve_conflict(
+            user,
+            request.event_id,
+            request.perspective_id,
+            request.reason,
+            request.expected_version,
+            request.evidence,
+        )
+
+    @app.post("/memory/diff")
+    def memory_diff(request: MemoryDiffInput, user=Depends(identity)):
+        return service.diff(user, request.event_id, request.from_version, request.to_version)
+
+    @app.post("/memory/forget")
+    def memory_forget(request: MemoryForgetInput, user=Depends(identity)):
+        return service.forget(user, request.event_id)
+
+    @app.get("/memory/branches")
+    def memory_branches(user=Depends(identity)):
+        return service.branches(user)
+
+    @app.post("/memory/branch", status_code=201)
+    def memory_branch(request: BranchCreateInput, user=Depends(identity)):
+        return service.create_branch(user, request.name, request.from_commit)
+
+    @app.post("/memory/graph/propose", status_code=201)
+    def memory_graph_propose(request: ProposalCreateInput, user=Depends(identity)):
+        if not request.branch_id:
+            raise MemoryError("A branch_id is required for graph proposals", 422)
+        return service.propose_graph(
+            user, request.branch_id, request.base_head, request.operations, request.message
+        )
+
+    @app.post("/memory/graph/commit")
+    def memory_graph_commit(request: CommitGraphInput, user=Depends(identity)):
+        return service.commit_graph(
+            user,
+            request.branch_id,
+            request.expected_head,
+            request.operations,
+            request.message,
+            request.proposal_id,
+        )
+
+    @app.post("/memory/merge")
+    def memory_merge(request: MergeInput, user=Depends(identity)):
+        return service.merge_branches(
+            user,
+            request.source_branch,
+            request.target_branch,
+            request.expected_source_head,
+            request.expected_target_head,
+            request.message,
+        )
+
+    @app.post("/memory/revert")
+    def memory_revert(request: RevertInput, user=Depends(identity)):
+        return service.revert_graph(
+            user, request.branch_id, request.commit_id, request.expected_head, request.message
+        )
+
+    @app.post("/memory/publish", status_code=201)
+    def memory_publish(request: PublishInput, user=Depends(identity)):
+        return service.publish_graph(
+            user,
+            request.branch_id,
+            request.expected_head,
+            request.content,
+            request.access_rules,
+            request.idempotency_key,
+        )
 
     @app.get("/memory/retrieve")
     def retrieve(

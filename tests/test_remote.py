@@ -67,7 +67,18 @@ async def test_authenticated_remote_mcp_and_revocation(tmp_path, identities):
                 ClientSession(read, write) as session,
             ):
                 await session.initialize()
-                assert len((await session.list_tools()).tools) == 13
+                tools = {tool.name for tool in (await session.list_tools()).tools}
+                assert {
+                    "memory.query",
+                    "memory.propose",
+                    "memory.diff",
+                    "memory.commit",
+                    "memory.forget",
+                    "memory.branch",
+                    "memory.merge",
+                    "memory.revert",
+                    "memory.publish",
+                } <= tools
                 stored = await session.call_tool("store", {"content": "Remote private memory"})
                 assert not stored.isError
                 event_id = stored.structuredContent["id"]

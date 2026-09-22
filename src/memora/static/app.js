@@ -16,6 +16,7 @@ const state = {
   busy: false,
   loadId: 0,
   storeAttempt: null,
+  sharedContext: null,
 };
 const PAGE_SIZE = 20;
 const esc = (value) =>
@@ -149,12 +150,16 @@ function reset() {
   state.selected = null;
   state.tools = [];
   state.response = null;
+  state.sharedContext = null;
+  if ($("#shared-context-send")) $("#shared-context-send").disabled = true;
+  if ($("#shared-context-mode")) $("#shared-context-mode").textContent = "DISCONNECTED";
+  if ($("#shared-context-status")) $("#shared-context-status").textContent = "Connect an agent to begin.";
   state.offset = 0;
   state.hasNext = false;
-  $("#identity-name").textContent = "No agent connected";
-  $("#identity-role").textContent = "Connect to view memories";
+  $("#identity-name").textContent = "No workspace identity";
+  $("#identity-role").textContent = "Choose an identity to view memory";
   $("#avatar").textContent = "?";
-  $("#connect-button").textContent = "Connect agent";
+  $("#connect-button").textContent = "Workspace identity";
   $("#disconnect-button").classList.add("hidden");
   $("#response-json").textContent =
     "// Connect an agent to inspect MCP responses.";
@@ -235,7 +240,7 @@ $("#connect-form").addEventListener("submit", async (event) => {
     $("#identity-role").textContent =
       `${user.role} · ${user.teams.length ? user.teams.join(", ") : "No team"}`;
     $("#avatar").textContent = user.id.slice(0, 2).toUpperCase();
-    $("#connect-button").textContent = "Switch agent";
+    $("#connect-button").textContent = "Switch identity";
     $("#disconnect-button").classList.remove("hidden");
     $("#connect-dialog").close();
     for (const team of user.teams) {
@@ -258,14 +263,15 @@ $("#connect-form").addEventListener("submit", async (event) => {
     updateTool();
     await loadMemories();
     if (epoch !== state.epoch) throw stale();
-    buildout?.connected();
+  buildout?.connected();
+    await loadSharedContext();
   } catch (error) {
     if ($("#connect-dialog").open)
       $("#connect-error").textContent = error.message;
     else report(error);
   } finally {
     $("#submit-connect").disabled = false;
-    $("#submit-connect").textContent = "Connect to workspace →";
+    $("#submit-connect").textContent = "Use local workspace →";
   }
 });
 function renderStats(stats) {
@@ -333,7 +339,7 @@ function renderList() {
   const list = $("#memory-list");
   if (!state.user) {
     list.innerHTML =
-      '<div class="empty-state"><div class="empty-symbol">▤</div><h3>Your agents’ memory starts here</h3><p>Connect an agent to explore the memories it can access.</p><button class="button button-dark" id="empty-connect">Connect agent <span>↗</span></button></div>';
+      '<div class="empty-state"><div class="empty-symbol">▤</div><h3>Your workspace memory starts here</h3><p>Choose a workspace identity to explore the memories it can access.</p><button class="button button-dark" id="empty-connect">Choose identity <span>↗</span></button></div>';
     $("#empty-connect").addEventListener("click", connectDialog);
     $("#result-count").textContent = "No connection";
     return;
@@ -413,6 +419,56 @@ function showTab(tab) {
 $$("[data-tab]").forEach((button) =>
   button.addEventListener("click", () => showTab(button.dataset.tab)),
 );
+function renderSharedContext() {
+  const data = state.sharedContext;
+  if (!data) return;
+  const memory = Object.values(data.memory || {})[0] || [];
+  const shared = data.shared || [];
+  $("#shared-context-messages").innerHTML = memory.length ? memory.map((turn) => `<div class="chat-message chat-user"><div class="chat-avatar">${esc(state.user?.id?.slice(0, 2).toUpperCase() || "ME")}</div><div><span class="chat-label">${esc(state.user?.id || "You")}</span><p>${esc(turn.prompt)}</p></div></div><div class="chat-message chat-assistant"><div class="chat-avatar">AI</div><div><span class="chat-label">Local model</span><p>${esc(turn.response)}</p>${turn.visibility === "shared" ? '<small class="chat-shared-label">✓ Added to shared context</small>' : ""}</div></div>`).join("") : '<div class="chat-empty">Your conversation will appear here.</div>';
+  const userNode = `<div class="context-node context-node-user"><span class="context-node-dot">${esc(state.user?.id?.slice(0, 2).toUpperCase() || "ME")}</span><strong>${esc(state.user?.id || "Your chat")}</strong><small>Private conversation</small></div>`;
+  const sharedNode = `<div class="context-node context-node-shared"><span class="context-node-dot">◎</span><strong>Shared context</strong><small>${shared.length} shared notes</small></div>`;
+  const branches = memory.slice(-6).map((turn) => `<div class="context-branch private-branch"><span><b>Private chat</b><small>${esc(turn.prompt)}</small></span></div>`).join("");
+  const sharedBranches = shared.slice(-6).map((entry) => `<div class="context-branch shared-branch"><span><b>${esc(entry.author)}</b><small>${esc(entry.summary)}</small></span></div>`).join("");
+  $("#shared-context-graph").innerHTML = `<div class="context-graph-canvas"><div class="context-column">${userNode}<div class="context-branches">${branches || '<p class="section-empty">No private chats yet.</p>'}</div></div><div class="context-bridge" aria-hidden="true">⇢</div><div class="context-column">${sharedNode}<div class="context-branches">${sharedBranches || '<p class="section-empty">No notes shared yet.</p>'}</div></div></div>`;
+}
+async function loadSharedContext() {
+  if (!state.user) return;
+  try {
+    const result = await request("/shared-context/api/state");
+    state.sharedContext = result.state;
+    $("#shared-context-share").checked = Boolean(state.sharedContext.share?.[state.user.id]);
+    $("#shared-context-mode").textContent = state.sharedContext.mode.toUpperCase();
+    $("#shared-context-status").textContent = `Connected as ${state.user.id}`;
+    $("#shared-context-send").disabled = false;
+    renderSharedContext();
+  } catch (error) {
+    if (error.message.includes("Bearer token")) {
+      notice("Choose a workspace identity first to use Shared context.", true);
+      connectDialog();
+    } else report(error);
+  }
+}
+async function sendSharedContext() {
+  const prompt = $("#shared-context-prompt").value.trim();
+  if (!prompt) return;
+  $("#shared-context-send").disabled = true;
+  try {
+    const result = await request("/shared-context/api/chat", { method: "POST", body: JSON.stringify({ prompt }) });
+    state.sharedContext = result.state;
+    $("#shared-context-prompt").value = "";
+    renderSharedContext();
+  } catch (error) { report(error); }
+  finally { $("#shared-context-send").disabled = false; }
+}
+$("#shared-context-refresh").addEventListener("click", loadSharedContext);
+$("#shared-context-send").addEventListener("click", sendSharedContext);
+$("#shared-context-prompt").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendSharedContext(); }
+});
+$("#shared-context-share").addEventListener("change", async (event) => {
+  try { state.sharedContext = (await request("/shared-context/api/toggle", { method: "POST", body: JSON.stringify({ share: event.target.checked }) })).state; renderSharedContext(); }
+  catch (error) { report(error); }
+});
 function showView(view) {
   const previous = state.view;
   state.view = view;
@@ -441,6 +497,10 @@ function showView(view) {
       "See the response.",
       "Run MCP tools and inspect exactly what comes back.",
     ],
+    "shared-context": [
+      "Shared context graph.",
+      "See how private conversations contribute to workspace context.",
+    ],
   };
   $("#page-title").textContent = titles[view][0];
   $("#page-description").textContent = titles[view][1];
@@ -462,11 +522,13 @@ function showView(view) {
     !["memories", "conflicts"].includes(view),
   );
   $("#tool-view").classList.toggle("hidden", view !== "tools");
+  $("#shared-context-view").classList.toggle("hidden", view !== "shared-context");
   if (view === "conflicts" && !state.selected?.perspectives?.slice(1).length)
     state.selected =
       state.events.find((e) => e.perspectives.length > 1) ?? null;
   renderList();
   renderDetail();
+  if (view === "shared-context" && state.user) loadSharedContext();
   buildout?.view(view);
   if (
     state.user &&

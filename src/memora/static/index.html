@@ -47,6 +47,9 @@
               >MCP</span
             >
           </button>
+          <button class="nav-item" data-view="shared-context">
+            <span class="nav-icon">◎</span>Shared context
+          </button>
         </nav>
         <nav aria-label="Workspace operations">
           <button class="nav-item" data-view="activity">
@@ -74,8 +77,8 @@
           <button id="identity-button" class="identity-button">
             <span class="avatar" id="avatar">?</span
             ><span
-              ><strong id="identity-name">No agent connected</strong
-              ><small id="identity-role">Connect to view memories</small></span
+              ><strong id="identity-name">No workspace identity</strong
+              ><small id="identity-role">Choose an identity to view memory</small></span
             ><span>↗</span>
           </button>
         </div>
@@ -90,7 +93,7 @@
             <span class="local-label"
               ><span class="status-dot"></span>LOCAL</span
             ><button id="connect-button" class="button button-small">
-              Connect agent</button
+              Workspace identity</button
             ><button id="disconnect-button" class="text-button hidden">
               Disconnect
             </button>
@@ -212,7 +215,7 @@
                   <h3>Your agents’ memory starts here</h3>
                   <p>Connect an agent to explore the memories it can access.</p>
                   <button class="button button-dark" id="empty-connect">
-                    Connect agent <span>↗</span>
+                    Choose identity <span>↗</span>
                   </button>
                 </div>
               </div>
@@ -333,6 +336,22 @@
               >
             </div>
           </section>
+          <section id="shared-context-view" class="extension-view hidden">
+            <div class="shared-context-layout">
+            <div class="panel shared-context-chat">
+              <div class="panel-heading"><div><h2>Local conversation</h2><span id="shared-context-status">Choose a workspace identity to begin.</span></div><span id="shared-context-mode" class="protocol-badge">DISCONNECTED</span></div>
+              <div id="shared-context-messages" class="shared-context-messages" aria-live="polite"><div class="chat-empty">Your conversation will appear here.</div></div>
+              <div class="chat-composer"><textarea id="shared-context-prompt" rows="2" placeholder="Message the local model…"></textarea><button id="shared-context-send" class="button button-dark" disabled>Send ↗</button></div>
+            </div>
+            <div class="panel shared-context-panel">
+              <div class="panel-heading">
+                <div><h2>Shared context graph</h2><span>Private chat branches feed the shared workspace context.</span></div>
+                <div class="shared-context-actions"><label><input id="shared-context-share" type="checkbox" /> Share useful notes</label><button id="shared-context-refresh" class="button">Refresh</button></div>
+              </div>
+              <div id="shared-context-graph" class="shared-context-graph" role="img" aria-label="Shared context relationship graph"></div>
+            </div>
+            </div>
+          </section>
           <section id="activity-view" class="extension-view hidden">
             <div class="panel">
               <div class="panel-heading">
@@ -442,7 +461,7 @@ Select a completed run.</pre
       <form id="connect-form">
         <div class="dialog-heading">
           <div>
-            <span class="eyebrow">AGENT CONNECTION</span>
+            <span class="eyebrow">LOCAL WORKSPACE</span>
             <h2 id="connect-title">Choose your perspective.</h2>
           </div>
           <button
@@ -454,15 +473,16 @@ Select a completed run.</pre
           </button>
         </div>
         <p>
-          Paste an agent’s token from <code>memora.local.json</code>. You’ll
-          only see memories that agent can access.
+          Choose a workspace identity using its token from
+          <code>memora.local.json</code>. The model runs locally; this identity
+          controls which memories and shared context you can access.
         </p>
-        <label for="agent-token">Agent token</label
+        <label for="agent-token">Workspace identity token</label
         ><input
           id="agent-token"
           type="password"
           autocomplete="off"
-          placeholder="Paste your agent token"
+          placeholder="Paste a workspace token"
           required
         />
         <p class="input-note">
@@ -471,7 +491,7 @@ Select a completed run.</pre
         </p>
         <p id="connect-error" class="form-error" role="alert"></p>
         <button id="submit-connect" class="button button-dark wide">
-          Connect to workspace <span>→</span>
+          Use local workspace <span>→</span>
         </button>
       </form>
     </dialog>
