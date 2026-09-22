@@ -14,7 +14,7 @@ class StorageError(RuntimeError):
 
 
 class JsonStorage:
-    files = ("events", "conflicts", "access_log")
+    files = ("events", "conflicts", "access_log", "graph")
 
     def __init__(self, directory: str | Path):
         self.directory = Path(directory).resolve()
@@ -49,11 +49,19 @@ class JsonStorage:
             raise StorageError(f"Cannot read {path.name}; restore a valid backup") from exc
 
     def _validate(self, state):
-        if not isinstance(state, dict) or set(state) != set(self.files):
+        required = {"events", "conflicts", "access_log"}
+        if (
+            not isinstance(state, dict)
+            or not required.issubset(state)
+            or set(state) - set(self.files)
+        ):
             raise StorageError("Invalid transaction structure")
+        state.setdefault(
+            "graph", {"branches": {}, "commits": {}, "proposals": {}, "merge_conflicts": {}}
+        )
         if not isinstance(state["events"], dict) or not isinstance(state["conflicts"], dict):
             raise StorageError("Invalid event/conflict store")
-        if not isinstance(state["access_log"], list):
+        if not isinstance(state["access_log"], list) or not isinstance(state["graph"], dict):
             raise StorageError("Invalid access log")
 
     @contextmanager

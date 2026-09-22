@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared context prototype</title>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --ink: #1d2733;
+    --muted: #5d6877;
+    --line: #dbe0e6;
+    --user1: #1a7f6e;
+    --user2: #b4611a;
+    --shared: #2b5fb8;
+    --shared-soft: #eaf0fb;
+    --danger: #a4262c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button, textarea { font: inherit; color: inherit; }
+
+  .topbar {
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+    padding: .75rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .topbar h1 { font-size: 1.1rem; margin: 0; font-weight: 700; }
+  .mode { font-size: .85rem; color: var(--muted); margin-right: auto; }
+  .reset {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 6px;
+    padding: .3rem .75rem; cursor: pointer; font-size: .85rem;
+  }
+  .reset:hover { border-color: var(--muted); }
+
+  .grid {
+    flex: 1; min-height: 0;
+    display: grid; gap: 1rem; padding: 1rem 1.25rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1fr);
+  }
+  .col {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    border-top: 4px solid var(--accent);
+  }
+  .user[data-user="user1"] { --accent: var(--user1); }
+  .user[data-user="user2"] { --accent: var(--user2); }
+  .shared-col { --accent: var(--shared); }
+
+  .col-head { padding: .85rem 1rem .6rem; border-bottom: 1px solid var(--line); }
+  .col-head h2 { margin: 0; font-size: 1.05rem; }
+  .hint { margin: .15rem 0 0; font-size: .85rem; color: var(--muted); }
+
+  /* the on/off switch */
+  .switch { display: inline-flex; align-items: center; gap: .6rem; margin-top: .6rem; cursor: pointer; font-weight: 600; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .track {
+    flex: none; width: 42px; height: 24px; border-radius: 12px; background: #aab3be;
+    position: relative; transition: background .15s;
+  }
+  .track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; transition: transform .15s;
+  }
+  .switch input:checked + .track { background: var(--shared); }
+  .switch input:checked + .track::after { transform: translateX(18px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .switch-status { margin: .3rem 0 0; font-size: .85rem; color: var(--muted); }
+  .sharing .switch-status { color: var(--shared); }
+
+  .log { flex: 1; min-height: 0; overflow-y: auto; padding: .75rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+  .empty { color: var(--muted); font-size: .9rem; margin: auto 0; text-align: center; padding: 1rem; }
+
+  .msg { max-width: 92%; }
+  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; padding: .5rem .7rem; border-radius: 8px; }
+  .msg.you { align-self: flex-end; }
+  .msg.you .body { background: color-mix(in srgb, var(--accent) 12%, white); }
+  .msg.bot { align-self: flex-start; }
+  .msg.bot .body { background: #f0f2f5; }
+  .msg.pending .body { color: var(--muted); font-style: italic; }
+  .vis { font-size: .78rem; color: var(--muted); text-align: right; margin-top: .15rem; }
+  .vis::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #aab3be; margin-right: .3rem; }
+  .vis.shared { color: var(--shared); }
+  .vis.shared::before { background: var(--shared); }
+
+  .composer { border-top: 1px solid var(--line); padding: .75rem 1rem; display: grid; gap: .5rem; }
+  .composer textarea {
+    width: 100%; resize: vertical; min-height: 3.2rem; max-height: 10rem;
+    padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+  }
+  .composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .composer-row { display: flex; align-items: center; gap: .75rem; }
+  .send {
+    margin-left: auto; border: 0; border-radius: 6px; padding: .45rem 1.1rem;
+    background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+  }
+  .send:disabled { opacity: .55; cursor: default; }
+  .send:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .note { font-size: .85rem; color: var(--muted); margin: 0; }
+  .note.error { color: var(--danger); }
+
+  /* shared context log */
+  .entry { border-left: 4px solid var(--author); background: var(--shared-soft); border-radius: 0 6px 6px 0; padding: .5rem .7rem; }
+  .entry.by-user1 { --author: var(--user1); }
+  .entry.by-user2 { --author: var(--user2); }
+  .entry-meta { font-size: .8rem; color: var(--muted); display: flex; gap: .5rem; }
+  .entry-meta .who { color: var(--author); font-weight: 700; }
+  .entry-text { margin-top: .1rem; overflow-wrap: anywhere; }
+
+  @media (max-width: 900px) {
+    html, body { height: auto; }
+    .grid { grid-template-columns: 1fr; }
+    .log { max-height: 55vh; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .track, .track::after { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Shared context prototype</h1>
+    <span class="mode" id="mode"></span>
+    <button class="reset" id="reset" type="button">Clear everything</button>
+  </header>
+
+  <main class="grid">
+    <section class="col user" data-user="user1" aria-label="User 1">
+      <div class="col-head">
+        <h2>User 1</h2>
+        <p class="hint">Everything you send is saved to your private memory.</p>
+        <label class="switch"><input type="checkbox" role="switch"><span class="track"></span><span>Share with team</span></label>
+        <p class="switch-status"></p>
+      </div>
+      <div class="log" aria-live="polite"></div>
+      <form class="composer">
+        <textarea rows="2" placeholder="Message as User 1" aria-label="Message as User 1"></textarea>
+        <div class="composer-row">
+          <p class="note"></p>
+          <button class="send" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="col shared-col" aria-label="Shared context">
+      <div class="col-head">
+        <h2>Shared context</h2>
+        <p class="hint">Short notes from messages sent while sharing was on. Both users' replies can draw on these.</p>
+      </div>
+      <div class="log" id="shared-log" aria-live="polite"></div>
+    </section>
+
+    <section class="col user" data-user="user2" aria-label="User 2">
+      <div class="col-head">
+        <h2>User 2</h2>
+        <p class="hint">Everything you send is saved to your private memory.</p>
+        <label class="switch"><input type="checkbox" role="switch"><span class="track"></span><span>Share with team</span></label>
+        <p class="switch-status"></p>
+      </div>
+      <div class="log" aria-live="polite"></div>
+      <form class="composer">
+        <textarea rows="2" placeholder="Message as User 2" aria-label="Message as User 2"></textarea>
+        <div class="composer-row">
+          <p class="note"></p>
+          <button class="send" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+<script>
+const USERS = ["user1", "user2"];
+const VISIBILITY_TEXT = {
+  shared: "Shared with team",
+  private: "Private",
+  skipped: "Private (nothing worth sharing)",
+};
+let state = null;
+const pending = { user1: null, user2: null };
+
+const $ = (sel, root = document) => root.querySelector(sel);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const fmtTime = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+async function api(path, body) {
+  const opts = body === undefined ? undefined : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function setNote(user, text, isError) {
+  const note = $(`[data-user="${user}"] .note`);
+  note.textContent = text || "";
+  note.className = "note" + (isError ? " error" : "");
+}
+
+function renderUser(u) {
+  const root = $(`[data-user="${u}"]`);
+  const on = state.share[u];
+  $(".switch input", root).checked = on;
+  $(".switch-status", root).textContent = on
+    ? "On: a short note about each message you send goes to shared context."
+    : "Off: your messages stay private.";
+  root.classList.toggle("sharing", on);
+
+  const log = $(".log", root);
+  log.replaceChildren();
+  const turns = state.memory[u];
+  if (!turns.length && !pending[u]) {
+    log.append(el("p", "empty", "No messages yet. Send one to start."));
+  }
+  for (const t of turns) {
+    const you = el("div", "msg you");
+    you.append(el("div", "body", t.prompt), el("div", "vis " + t.visibility, VISIBILITY_TEXT[t.visibility]));
+    const bot = el("div", "msg bot");
+    bot.append(el("div", "body", t.response));
+    log.append(you, bot);
+  }
+  if (pending[u]) {
+    const you = el("div", "msg you");
+    you.append(el("div", "body", pending[u]));
+    const bot = el("div", "msg bot pending");
+    bot.append(el("div", "body", "Thinking…"));
+    log.append(you, bot);
+  }
+  log.scrollTop = log.scrollHeight;
+  $(".send", root).disabled = !!pending[u];
+}
+
+function renderShared() {
+  const log = $("#shared-log");
+  log.replaceChildren();
+  if (!state.shared.length) {
+    log.append(el("p", "empty", "Nothing shared yet. Turn on “Share with team” for a user, then send a message."));
+  }
+  for (const e of state.shared) {
+    const card = el("div", "entry by-" + e.author);
+    const meta = el("div", "entry-meta");
+    meta.append(el("span", "who", state.labels[e.author]), el("span", "", fmtTime(e.ts)));
+    card.append(meta, el("div", "entry-text", e.summary));
+    log.append(card);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function render() {
+  const mode = $("#mode");
+  mode.textContent = state.mode === "live"
+    ? `Live model: ${state.model}`
+    : "Mock mode: no model connected, replies are placeholders";
+  USERS.forEach(renderUser);
+  renderShared();
+}
+
+async function send(u) {
+  const root = $(`[data-user="${u}"]`);
+  const ta = $("textarea", root);
+  const text = ta.value.trim();
+  if (!text || pending[u]) return;
+  setNote(u, "");
+  pending[u] = text;
+  ta.value = "";
+  renderUser(u);
+  try {
+    const data = await api("/api/chat", { user: u, prompt: text });
+    state = data.state;
+    if (data.warning) setNote(u, data.warning, true);
+  } catch (err) {
+    ta.value = text;               // give the message back so nothing is lost
+    setNote(u, err.message, true);
+  }
+  pending[u] = null;
+  render();
+}
+
+for (const u of USERS) {
+  const root = $(`[data-user="${u}"]`);
+  $("form", root).addEventListener("submit", e => { e.preventDefault(); send(u); });
+  $("textarea", root).addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(u); }
+  });
+  $(".switch input", root).addEventListener("change", async e => {
+    try {
+      state = (await api("/api/toggle", { user: u, share: e.target.checked })).state;
+    } catch (err) {
+      setNote(u, err.message, true);
+    }
+    render();
+  });
+}
+
+$("#reset").addEventListener("click", async () => {
+  if (!confirm("Clear all memory and shared context for both users?")) return;
+  state = (await api("/api/reset", {})).state;
+  USERS.forEach(u => setNote(u, ""));
+  render();
+});
+
+api("/api/state").then(d => { state = d.state; render(); })
+  .catch(err => { $("#mode").textContent = "Could not reach the server: " + err.message; });
+</script>
+</body>
+</html>

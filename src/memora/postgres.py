@@ -12,7 +12,7 @@ from .storage import StorageError
 
 
 class PostgresStorage:
-    files = ("events", "conflicts", "access_log")
+    files = ("events", "conflicts", "access_log", "graph")
 
     def __init__(self, dsn, directory="data"):
         from pathlib import Path
@@ -32,6 +32,9 @@ class PostgresStorage:
                 )
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS memora_audit (sequence bigserial PRIMARY KEY, id text UNIQUE NOT NULL, body jsonb NOT NULL)"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS memora_graph (id text PRIMARY KEY, body jsonb NOT NULL)"
                 )
                 conn.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS memora_idempotency ON memora_events ((body->>'created_by'), (body->>'_idempotency_key')) WHERE body->>'_idempotency_key' IS NOT NULL"
@@ -57,7 +60,18 @@ class PostgresStorage:
                             "SELECT body FROM memora_audit ORDER BY sequence"
                         ).fetchall()
                     ],
+                    "graph": {
+                        "branches": {},
+                        "commits": {},
+                        "proposals": {},
+                        "merge_conflicts": {},
+                    },
                 }
+                graph = conn.execute(
+                    "SELECT body FROM memora_graph WHERE id='workspace'"
+                ).fetchone()
+                if graph:
+                    state["graph"] = graph[0]
                 before = copy.deepcopy(state)
                 yield state
                 for name, table in (("events", "memora_events"), ("conflicts", "memora_conflicts")):
@@ -75,6 +89,11 @@ class PostgresStorage:
                     conn.execute(
                         "INSERT INTO memora_audit (id, body) VALUES (%s, %s)",
                         (entry["id"], Jsonb(entry)),
+                    )
+                if state["graph"] != before["graph"]:
+                    conn.execute(
+                        "INSERT INTO memora_graph (id, body) VALUES ('workspace', %s) ON CONFLICT (id) DO UPDATE SET body=EXCLUDED.body",
+                        (Jsonb(state["graph"]),),
                     )
         except psycopg.Error as exc:
             raise StorageError("PostgreSQL transaction failed") from exc

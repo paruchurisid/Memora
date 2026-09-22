@@ -7,7 +7,11 @@ from .models import (
     AccessInput,
     AccessRules,
     ArchiveInput,
+    ClaimOperation,
+    CommitGraphInput,
     PerspectiveInput,
+    ProposalCreateInput,
+    PublishInput,
     ResolveInput,
     SourceReference,
     StoreInput,
@@ -93,6 +97,167 @@ def create_mcp(service, user=None, source="stdio", **settings):
             include_inactive,
             conflicts_only,
         )
+
+    @server.tool(name="memory.query")
+    def memory_query(
+        query: str = "",
+        tag: str | None = None,
+        context_tag: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        mode: str = "lexical",
+        as_of: str | None = None,
+        knowledge_cutoff: str | None = None,
+        include_inactive: bool = False,
+        conflicts_only: bool = False,
+        response_audience: str = "private",
+    ) -> dict[str, Any]:
+        """Query authorized memory and return a snapshot, citations, and freshness."""
+        from .models import MemoryQueryInput
+
+        return service.query(actor(), MemoryQueryInput(**locals()))
+
+    @server.tool(name="memory.propose")
+    def memory_propose(
+        event_id: str | None = None,
+        interpretation: str | None = None,
+        confidence: float = 1.0,
+        expected_version: int | None = None,
+        evidence: list[SourceReference] | None = None,
+        branch_id: str | None = None,
+        base_head: str | None = None,
+        operations: list[dict[str, Any]] | None = None,
+        message: str | None = None,
+    ) -> dict[str, Any]:
+        """Submit an attributed event proposal or a typed release-branch proposal."""
+        if branch_id:
+            request = ProposalCreateInput(
+                branch_id=branch_id,
+                base_head=base_head,
+                operations=[ClaimOperation.model_validate(item) for item in (operations or [])],
+                message=message or "Release planning proposal",
+            )
+            return service.propose_graph(
+                actor(), request.branch_id, request.base_head, request.operations, request.message
+            )
+        if not event_id or interpretation is None:
+            raise MemoryError("event_id and interpretation are required for an event proposal", 422)
+        return service.add_perspective(
+            actor(),
+            event_id,
+            PerspectiveInput(
+                interpretation=interpretation, confidence=confidence, evidence=evidence or []
+            ),
+            expected_version,
+        )
+
+    @server.tool(name="memory.commit")
+    def memory_commit(
+        event_id: str | None = None,
+        perspective_id: str | None = None,
+        reason: str | None = None,
+        expected_version: int | None = None,
+        evidence: list[SourceReference] | None = None,
+        branch_id: str | None = None,
+        expected_head: str | None = None,
+        operations: list[dict[str, Any]] | None = None,
+        message: str | None = None,
+        proposal_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Commit an owner-reviewed event decision or an atomic branch commit."""
+        if branch_id:
+            if not expected_head:
+                raise MemoryError("expected_head is required for a branch commit", 422)
+            request = CommitGraphInput(
+                branch_id=branch_id,
+                expected_head=expected_head,
+                operations=[ClaimOperation.model_validate(item) for item in (operations or [])],
+                message=message or "Release planning commit",
+                proposal_id=proposal_id,
+            )
+            return service.commit_graph(
+                actor(),
+                request.branch_id,
+                request.expected_head,
+                request.operations,
+                request.message,
+                request.proposal_id,
+            )
+        if not event_id or not perspective_id or reason is None or expected_version is None:
+            raise MemoryError("event commit fields are required", 422)
+        return service.resolve_conflict(
+            actor(), event_id, perspective_id, reason, expected_version, evidence or []
+        )
+
+    @server.tool(name="memory.branch")
+    def memory_branch(name: str | None = None, from_commit: str | None = None) -> dict[str, Any]:
+        """List branches or create an isolated release-planning branch."""
+        if name is None:
+            return service.branches(actor())
+        return service.create_branch(actor(), name, from_commit)
+
+    @server.tool(name="memory.merge")
+    def memory_merge(
+        source_branch: str,
+        target_branch: str,
+        expected_source_head: str,
+        expected_target_head: str,
+        message: str = "Merge release-planning branch",
+    ) -> dict[str, Any]:
+        """Perform a conservative three-way merge and return explicit conflicts."""
+        return service.merge_branches(
+            actor(),
+            source_branch,
+            target_branch,
+            expected_source_head,
+            expected_target_head,
+            message,
+        )
+
+    @server.tool(name="memory.revert")
+    def memory_revert(
+        branch_id: str,
+        commit_id: str,
+        expected_head: str,
+        message: str = "Revert release-planning commit",
+    ) -> dict[str, Any]:
+        """Create a compensating commit without replaying external side effects."""
+        return service.revert_graph(actor(), branch_id, commit_id, expected_head, message)
+
+    @server.tool(name="memory.publish")
+    def memory_publish(
+        branch_id: str,
+        expected_head: str,
+        content: str,
+        access_rules: AccessRules,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Publish a reviewed derivative as a new authorized shared record."""
+        request = PublishInput(
+            branch_id=branch_id,
+            expected_head=expected_head,
+            content=content,
+            access_rules=access_rules,
+            idempotency_key=idempotency_key,
+        )
+        return service.publish_graph(
+            actor(),
+            request.branch_id,
+            request.expected_head,
+            request.content,
+            request.access_rules,
+            request.idempotency_key,
+        )
+
+    @server.tool(name="memory.diff")
+    def memory_diff(event_id: str, from_version: int, to_version: int) -> dict[str, Any]:
+        """Return a permission-filtered semantic field diff between revisions."""
+        return service.diff(actor(), event_id, from_version, to_version)
+
+    @server.tool(name="memory.forget")
+    def memory_forget(event_id: str) -> dict[str, Any]:
+        """Purge managed payloads for an authorized event and retain only a tombstone."""
+        return service.forget(actor(), event_id)
 
     @server.tool(name="list")
     def list_events(

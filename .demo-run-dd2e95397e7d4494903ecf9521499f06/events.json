@@ -1,0 +1,228 @@
+{
+  "evt_89eed3264bf64d91b55c80b7cc4eae19": {
+    "id": "evt_89eed3264bf64d91b55c80b7cc4eae19",
+    "timestamp": "2026-09-15T23:07:24.616886+00:00",
+    "created_at": "2026-09-15T23:07:24.616886+00:00",
+    "updated_at": "2026-09-15T23:07:24.616886+00:00",
+    "accessed_at": null,
+    "archived_at": null,
+    "created_by": "agent_2",
+    "content": "Private agent notes",
+    "context_tag": "private",
+    "tags": [
+      "demo-private"
+    ],
+    "access_rules": {
+      "owner": [
+        "agent_2"
+      ],
+      "editors": [],
+      "viewers": []
+    },
+    "perspectives": [],
+    "resolved_perspective": null,
+    "archived": false,
+    "accessed_by": [],
+    "last_accessed": null,
+    "version": 1,
+    "sources": [],
+    "expires_at": null,
+    "superseded_by": null,
+    "_idempotency_key": null,
+    "_request_fingerprint": "64d6bb94472780fffd4788afce686ec56424ed36ae1d17623a3b845482825839",
+    "_history": []
+  },
+  "evt_120ba7ea32844e9892f1ecf9c0a85de6": {
+    "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+    "timestamp": "2026-09-15T23:07:24.855544+00:00",
+    "created_at": "2026-09-15T23:07:24.855544+00:00",
+    "updated_at": "2026-09-15T23:07:25.320583+00:00",
+    "accessed_at": "2026-09-15T23:07:25.437230+00:00",
+    "archived_at": null,
+    "created_by": "agent_1",
+    "content": "User requested release report",
+    "context_tag": "shared",
+    "tags": [
+      "demo",
+      "release"
+    ],
+    "access_rules": {
+      "owner": [
+        "agent_1"
+      ],
+      "editors": [
+        "agent_2"
+      ],
+      "viewers": []
+    },
+    "perspectives": [
+      {
+        "id": "per_9e0b8b420b0a423f944eff2679620a7e",
+        "author": "agent_1",
+        "interpretation": "Routine request",
+        "confidence": 0.9,
+        "evidence": [],
+        "timestamp": "2026-09-15T23:07:24.999020+00:00"
+      },
+      {
+        "id": "per_57c02706eb3049cc8525de19bd9ce6c0",
+        "author": "agent_2",
+        "interpretation": "High-priority escalation",
+        "confidence": 0.7,
+        "evidence": [],
+        "timestamp": "2026-09-15T23:07:25.163843+00:00"
+      }
+    ],
+    "resolved_perspective": "per_9e0b8b420b0a423f944eff2679620a7e",
+    "archived": false,
+    "accessed_by": [
+      "agent_1",
+      "agent_2"
+    ],
+    "last_accessed": "2026-09-15T23:07:25.437230+00:00",
+    "version": 4,
+    "sources": [],
+    "expires_at": null,
+    "superseded_by": null,
+    "_idempotency_key": null,
+    "_request_fingerprint": "980fbe1bd9fd724a837768dd9d8bf8421defdbec2a18dc74fbdc415492606a6d",
+    "_history": [
+      {
+        "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "timestamp": "2026-09-15T23:07:24.855544+00:00",
+        "created_at": "2026-09-15T23:07:24.855544+00:00",
+        "updated_at": "2026-09-15T23:07:24.855544+00:00",
+        "accessed_at": null,
+        "archived_at": null,
+        "created_by": "agent_1",
+        "content": "User requested release report",
+        "context_tag": "shared",
+        "tags": [
+          "demo",
+          "release"
+        ],
+        "access_rules": {
+          "owner": [
+            "agent_1"
+          ],
+          "editors": [
+            "agent_2"
+          ],
+          "viewers": []
+        },
+        "perspectives": [],
+        "resolved_perspective": null,
+        "archived": false,
+        "accessed_by": [],
+        "last_accessed": null,
+        "version": 1,
+        "sources": [],
+        "expires_at": null,
+        "superseded_by": null,
+        "_idempotency_key": null,
+        "_request_fingerprint": "980fbe1bd9fd724a837768dd9d8bf8421defdbec2a18dc74fbdc415492606a6d"
+      },
+      {
+        "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "timestamp": "2026-09-15T23:07:24.855544+00:00",
+        "created_at": "2026-09-15T23:07:24.855544+00:00",
+        "updated_at": "2026-09-15T23:07:24.999020+00:00",
+        "accessed_at": "2026-09-15T23:07:24.999020+00:00",
+        "archived_at": null,
+        "created_by": "agent_1",
+        "content": "User requested release report",
+        "context_tag": "shared",
+        "tags": [
+          "demo",
+          "release"
+        ],
+        "access_rules": {
+          "owner": [
+            "agent_1"
+          ],
+          "editors": [
+            "agent_2"
+          ],
+          "viewers": []
+        },
+        "perspectives": [
+          {
+            "id": "per_9e0b8b420b0a423f944eff2679620a7e",
+            "author": "agent_1",
+            "interpretation": "Routine request",
+            "confidence": 0.9,
+            "evidence": [],
+            "timestamp": "2026-09-15T23:07:24.999020+00:00"
+          }
+        ],
+        "resolved_perspective": null,
+        "archived": false,
+        "accessed_by": [
+          "agent_1"
+        ],
+        "last_accessed": "2026-09-15T23:07:24.999020+00:00",
+        "version": 2,
+        "sources": [],
+        "expires_at": null,
+        "superseded_by": null,
+        "_idempotency_key": null,
+        "_request_fingerprint": "980fbe1bd9fd724a837768dd9d8bf8421defdbec2a18dc74fbdc415492606a6d"
+      },
+      {
+        "id": "evt_120ba7ea32844e9892f1ecf9c0a85de6",
+        "timestamp": "2026-09-15T23:07:24.855544+00:00",
+        "created_at": "2026-09-15T23:07:24.855544+00:00",
+        "updated_at": "2026-09-15T23:07:25.163843+00:00",
+        "accessed_at": "2026-09-15T23:07:25.163843+00:00",
+        "archived_at": null,
+        "created_by": "agent_1",
+        "content": "User requested release report",
+        "context_tag": "shared",
+        "tags": [
+          "demo",
+          "release"
+        ],
+        "access_rules": {
+          "owner": [
+            "agent_1"
+          ],
+          "editors": [
+            "agent_2"
+          ],
+          "viewers": []
+        },
+        "perspectives": [
+          {
+            "id": "per_9e0b8b420b0a423f944eff2679620a7e",
+            "author": "agent_1",
+            "interpretation": "Routine request",
+            "confidence": 0.9,
+            "evidence": [],
+            "timestamp": "2026-09-15T23:07:24.999020+00:00"
+          },
+          {
+            "id": "per_57c02706eb3049cc8525de19bd9ce6c0",
+            "author": "agent_2",
+            "interpretation": "High-priority escalation",
+            "confidence": 0.7,
+            "evidence": [],
+            "timestamp": "2026-09-15T23:07:25.163843+00:00"
+          }
+        ],
+        "resolved_perspective": null,
+        "archived": false,
+        "accessed_by": [
+          "agent_1",
+          "agent_2"
+        ],
+        "last_accessed": "2026-09-15T23:07:25.163843+00:00",
+        "version": 3,
+        "sources": [],
+        "expires_at": null,
+        "superseded_by": null,
+        "_idempotency_key": null,
+        "_request_fingerprint": "980fbe1bd9fd724a837768dd9d8bf8421defdbec2a18dc74fbdc415492606a6d"
+      }
+    ]
+  }
+}

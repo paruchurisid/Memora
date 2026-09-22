@@ -1,0 +1,16 @@
+{"ts": 1790015338.32453, "event": "toggle", "user": "user1", "share": true}
+{"ts": 1790015378.9610748, "event": "chat", "user": "user1", "turn": 1, "share_on": true, "visibility": "shared", "shared_entry": 1, "shared_entries_visible": []}
+{"ts": 1790015401.4261851, "event": "chat", "user": "user1", "turn": 2, "share_on": true, "visibility": "shared", "shared_entry": 2, "shared_entries_visible": [1]}
+{"ts": 1790015405.2392895, "event": "toggle", "user": "user2", "share": true}
+{"ts": 1790015412.1254497, "event": "chat", "user": "user2", "turn": 3, "share_on": true, "visibility": "shared", "shared_entry": 3, "shared_entries_visible": [1, 2]}
+{"ts": 1790015570.435862, "event": "toggle", "user": "user1", "share": true}
+{"ts": 1790015572.3569355, "event": "toggle", "user": "user2", "share": true}
+{"ts": 1790100557.9561818, "event": "toggle", "user": "user1", "share": true}
+{"ts": 1790100560.735998, "event": "toggle", "user": "user2", "share": true}
+{"ts": 1790100563.9788816, "event": "chat", "user": "user1", "turn": 1, "share_on": true, "visibility": "shared", "shared_entry": 1, "shared_entries_visible": []}
+{"ts": 1790100567.7274525, "event": "chat", "user": "user2", "turn": 2, "share_on": true, "visibility": "shared", "shared_entry": 2, "shared_entries_visible": [1]}
+{"ts": 1790100573.5157857, "event": "chat", "user": "user1", "turn": 3, "share_on": true, "visibility": "shared", "shared_entry": 3, "shared_entries_visible": [1, 2]}
+{"ts": 1790115374.975696, "event": "toggle", "user": "user1", "share": true}
+{"ts": 1790115377.8230221, "event": "chat", "user": "user1", "turn": 1, "share_on": true, "visibility": "shared", "shared_entry": 1, "shared_entries_visible": []}
+{"ts": 1790115380.2674222, "event": "toggle", "user": "user1", "share": false}
+{"ts": 1790115382.544064, "event": "chat", "user": "user1", "turn": 2, "share_on": false, "visibility": "private", "shared_entry": null, "shared_entries_visible": [1]}

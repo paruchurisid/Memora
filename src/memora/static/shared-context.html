@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Memora — Shared context</title>
+  <style>
+    body{font:16px system-ui,sans-serif;max-width:980px;margin:2rem auto;padding:0 1rem;color:#172033;background:#f7f9fc}
+    main{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.card{background:white;border:1px solid #dbe2ef;border-radius:12px;padding:1rem;box-shadow:0 2px 8px #17203310}
+    textarea{width:100%;min-height:90px;box-sizing:border-box;margin:.75rem 0;padding:.7rem}button{padding:.6rem 1rem;cursor:pointer}.muted{color:#667085}.entry{border-left:3px solid #356ae6;padding:.5rem .75rem;margin:.5rem 0;background:#f0f4ff}
+    @media(max-width:700px){main{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <p><a href="/">← Memora console</a></p><h1>Shared context</h1>
+  <p class="muted">Your private conversation can optionally contribute a short factual note to the workspace shared context.</p>
+  <section class="card"><label>Bearer token <input id="token" type="password" size="44" autocomplete="off"></label> <button id="connect">Connect</button><span id="status" class="muted"></span></section>
+  <main>
+    <section class="card"><h2>Assistant</h2><label><input id="share" type="checkbox"> Share useful notes with the workspace</label><textarea id="prompt" placeholder="Ask something..."></textarea><button id="send">Send</button><pre id="reply"></pre></section>
+    <section class="card"><h2>Shared context</h2><div id="shared" class="muted">Connect to load shared notes.</div><button id="reset">Reset context</button></section>
+  </main>
+<script>
+let state;
+const $=id=>document.getElementById(id);
+async function api(path, options={}) { const token=$('token').value.trim(); const r=await fetch('/shared-context/api'+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}}); const d=await r.json(); if(!r.ok) throw Error(d.detail||d.error||'Request failed'); return d; }
+function render(){ if(!state)return; $('share').checked=Object.values(state.share)[0]||false; $('shared').innerHTML=state.shared.length?state.shared.map(e=>`<div class="entry"><b>${e.author}</b><br>${e.summary}</div>`).join(''):'Nothing shared yet.'; }
+async function connect(){ try{const d=await api('/state');state=d.state;render();$('status').textContent=` Connected as ${d.user} · ${state.mode}${state.model?' · '+state.model:''}`;}catch(e){$('status').textContent=' '+e.message;} }
+$('connect').onclick=connect;
+$('share').onchange=async e=>{try{state=(await api('/toggle',{method:'POST',body:JSON.stringify({share:e.target.checked})})).state;render();}catch(x){alert(x.message)}};
+$('send').onclick=async()=>{try{const p=$('prompt').value.trim();if(!p)return;const d=await api('/chat',{method:'POST',body:JSON.stringify({prompt:p})});state=d.state;$('reply').textContent=d.reply;$('prompt').value='';render();}catch(e){alert(e.message)}};
+$('reset').onclick=async()=>{if(confirm('Reset shared context?')){state=(await api('/reset',{method:'POST',body:'{}'})).state;render();}};
+</script></body></html>

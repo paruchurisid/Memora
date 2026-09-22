@@ -35,6 +35,18 @@ class MCPPathOnly:
         if scope["type"] == "http" and scope["path"] != "/mcp":
             await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
             return
+        if scope["type"] == "http" and not any(
+            key.lower() == b"authorization" for key, _ in scope.get("headers", [])
+        ):
+            await JSONResponse(
+                {
+                    "detail": "MCP authentication required",
+                    "hint": "Use an MCP client configured with Authorization: Bearer <agent token>; opening /mcp in a browser is not an MCP handshake.",
+                },
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
 
