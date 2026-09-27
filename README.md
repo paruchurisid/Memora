@@ -1,6 +1,6 @@
 # Memora
 
-A working Python 3.11+ memory layer for multiple agents in one workspace. Memora 0.2 includes a browser console, **13 MCP tools over stdio and authenticated Streamable HTTP**, and **12 authenticated HTTP memory routes**. It supports JSON or PostgreSQL, local semantic retrieval, revision history, provenance, activity, agent management, and benchmark history. See [BUILDOUT_PLAN.md](BUILDOUT_PLAN.md) for all nine implementation plans and measured outcomes.
+Memora is a local-first team workspace with independent AI chats and one live shared context graph. Each browser joins with a name and owns its conversations; any number of participants can contribute shared notes. It uses Ollama by default, streams replies as they arrive, and stores the workspace locally. The underlying memory API and MCP tools remain available for integrations. See [BUILDOUT_PLAN.md](BUILDOUT_PLAN.md) for the implementation history.
 
 Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
 
@@ -17,28 +17,46 @@ For an independently deployable bundle, run `uv run --extra docs mkdocs build --
 
 Edit `docs/backlog.json` for priorities and status, and Markdown guides/changelog alongside behavior changes. API/tool/schema references regenerate from source at every build without reading live configuration or memory data.
 
-## Application quick start
+## Start the shared workspace
 
-From this directory, with [uv](https://docs.astral.sh/uv/) installed, install the application and documentation dependencies:
+Install [Ollama](https://ollama.com/download) and [uv](https://docs.astral.sh/uv/) if you do not already have them. Download the default local model once:
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+From this directory, install Memora and start the app:
+
+```sh
+uv sync --frozen
+uv run memora serve
+```
+
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and choose your name. **Add chat** creates another independent conversation in this browser. Turning on **Share notes** contributes short notes to the whole team. Each browser sees only its own private conversation history. The graph updates automatically every two seconds, shows all members and their recent contributions, and lets you focus on a member or inspect a note's source turn. No model API key or manually configured workspace token is needed.
+
+Chat history, member names, and browser sessions are saved in `data/shared_context.json`. Global reset is restricted to the authenticated administrator API. Ollama keeps the model warm while the app runs and streams generated text into the chat. Set `OLLAMA_KEEP_ALIVE`, `OLLAMA_NUM_PREDICT`, or `OLLAMA_NUM_CTX` to tune local inference. Set `LLM_PROVIDER` only when intentionally switching away from the local Ollama default.
+
+### Use a team of eight browsers or devices
+
+Run one server on a trusted local network, substituting the server computer's LAN address:
+
+```sh
+uv run memora serve --host 0.0.0.0 --public-url http://YOUR-LAN-IP:8000
+```
+
+Use **Invite team** to copy that URL. Every teammate opens it in their own browser and chooses a name. Eight browsers create eight independent participants feeding the same graph; they do not need eight servers. Separate tabs in one browser share its identity and owned chat tabs. Shared notes enter everyone's assistant context; private history is excluded. This is a single-server local demo, without separate team rooms or account sign-in. Older two-chat data is preserved during the schema migration.
+
+## Developer interfaces
+
+For the authenticated memory API and MCP transports, initialize workspace identities once and start Memora:
 
 ```sh
 uv sync --frozen --extra dev --extra docs
-```
-
-Initialize the local identity configuration once, then start the application server in one terminal:
-
-```sh
 uv run memora init
 uv run memora serve
 ```
 
-In a second terminal, run the two-agent demo:
-
-```sh
-uv run python examples/multi_agent_demo.py
-```
-
-The demo starts two real MCP processes, writes shared and private memories, appends competing perspectives concurrently, and records an arbitration. Its data remains in `data/`. To run the isolated evaluation instead, use `uv run memora evaluate`; it uses a disposable directory and never modifies your workspace memories.
+The optional multi-agent API demo is `uv run python examples/multi_agent_demo.py`. It uses the separate memory API and writes its data under `data/`. Retrieval evaluations run in disposable storage with `uv run memora evaluate`.
 
 To run the internal documentation wiki, use a third terminal:
 
@@ -48,24 +66,13 @@ uv run --extra docs mkdocs serve --dev-addr 127.0.0.1:8001
 
 Then open `http://127.0.0.1:8001/`. The wiki watches `docs/`, `mkdocs.yml`, and the generated reference sources and rebuilds when they change.
 
-The HTTP service listens on `http://127.0.0.1:8000`. Opening `/` shows the memory console. API discovery is available at `/api`. The console shell, static assets, API discovery, and `/health` are unauthenticated; memory data and tool calls require an agent token. Stop the foreground server with Ctrl+C.
+The HTTP service listens on `http://127.0.0.1:8000`; `/` opens the local shared workspace, and `/api` lists integration routes. Shared chats, graph state, and assets work without a bearer token in local mode. The separate memory and MCP integration APIs continue to require an agent token. Stop the foreground server with Ctrl+C.
 
 Without uv: `python -m pip install -e ".[dev]"`, then use `memora` in place of `uv run memora`. `uv.lock` records the tested dependency versions; the official [MCP Python SDK maintenance line](https://py.sdk.modelcontextprotocol.io/v1/) is pinned below version 2.
 
-## Browser console
+## Integration APIs
 
-Open `http://127.0.0.1:8000/`, choose **Connect agent**, and paste that agent's token from `memora.local.json`. Tokens remain only in page memory; refreshing, switching agents, or disconnecting clears the previous session's memories and response data. The server never sends the identity configuration or tokens to the browser.
-
-- **Memories:** search content and interpretations, filter by exact tag or context, page through accessible events, and inspect perspectives, ACLs, and timestamps. **New memory** stores an event with optional sharing rules and an initial interpretation.
-- **Conflicts:** filter conflicts before pagination, compare interpretations side by side with confidence and evidence, and record a winner/reason using the current version. Prior decisions remain visible.
-- **Tool explorer:** discover all 13 MCP tools, inspect their input schemas, edit JSON arguments, execute a call, and see its full structured result or error. Detail actions prefill the relevant event and perspective IDs.
-- **Live activity:** inspect persistent console, stdio, and HTTP MCP calls with agent/tool filters, duration, status, and responses. Current ACLs are rechecked on every refresh.
-- **Agents:** administrators create identities, change roles/teams, rotate tokens, grant administration, and disable access. Newly issued tokens appear once.
-- **Evaluations:** run isolated baseline/semantic benchmarks, inspect query results and latency, and compare previous runs. History is scoped to the caller.
-- **Memory detail:** attach provenance and evidence, inspect revisions, and manage expiry/replacement according to event permissions.
-- **MCP response:** inspect or copy the most recent tool result. Supporting metric refreshes do not replace the result of a write you just performed.
-
-The browser uses an authenticated HTTP bridge to the **same official MCP SDK tool handlers** used by external agents. It displays actual `CallToolResult` envelopes, including `content`, `structuredContent`, and `isError`. Activity records tool executions from when instrumentation was enabled, not full conversations or earlier protocol traffic. Other agents' arguments are hidden; responses referencing inaccessible memories are redacted even after ACL revocation. Empty/error calls are caller-only. Already delivered data cannot be recalled from a client. All `/console` APIs require bearer authentication. A JSON argument cannot select another user.
+The main browser experience is the local shared workspace above. For developers integrating Memora into another agent or service, the authenticated HTTP/MCP APIs and `/console` management/activity endpoints remain available. Their credentials and access-control model are independent of the local chat workspace. The console endpoints use the same official MCP SDK handlers as external agents and require bearer authentication; a JSON tool argument cannot select another user.
 
 The frontend is served directly by FastAPI, with no separate Node server, external fonts, or client-side build required. CSS adapts to narrow screens. CSP, disabled caching, safe text rendering, and session-generation checks prevent stored markup execution and stale responses repopulating a disconnected session.
 

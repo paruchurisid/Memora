@@ -175,14 +175,15 @@ def generate(root):
                             )
     lines.extend(
         [
-            "\n## Browser console\n",
-            "`src/memora/static/app.js` owns connection state, memory navigation, and the SDK bridge. `buildout.js` owns activity, agent management, evaluations, and review forms. `index.html` defines panels/dialogs; `style.css` defines presentation.\n",
+            "\n## Browser workspace\n",
+            "`src/memora/static/shared-app.js` manages browser-owned chat tabs, streamed replies, automatic team synchronization, and the shared graph from directed backend nodes and edges. `shared-app.css` defines the responsive workspace and readable graph viewport; `index.html` defines chat, join, invitation, and graph panels. The legacy API console modules remain available for authenticated integration tooling.\n",
             "\n| Frontend file | Responsibility |\n| --- | --- |\n",
-            "| `src/memora/static/index.html` | Console structure, navigation, forms, dialogs, and accessible labels |\n",
-            "| `src/memora/static/app.js` | Authenticated requests, connection lifecycle, memory search/list/detail, tool explorer, safe rendering |\n",
-            "| `src/memora/static/buildout.js` | Activity, identity management, evaluations, provenance, lifecycle, revision history, conflict review |\n",
-            "| `src/memora/static/style.css` | Responsive visual system, working-surface layout, form states, tables, dialogs, and status indicators |\n",
-            "| `src/memora/static/favicon.svg` | Local console icon |\n",
+            "| `src/memora/static/index.html` | Browser-owned chat tabs, joining, invitation link, and team graph panel |\n",
+            "| `src/memora/static/shared-app.js` | Chat rendering, streamed replies, shared-note state, directed graph layout and node inspection |\n",
+            "| `src/memora/static/shared-app.css` | Responsive chat layout, readable graph nodes, typed edges, and selection states |\n",
+            "| `src/memora/shared_context.py` | Browser sessions, participant ownership, Ollama inference, local persistence, shared notes, and team graph data |\n",
+            "| `src/memora/static/app.js`, `buildout.js`, `style.css` | Authenticated developer and integration console modules |\n",
+            "| `src/memora/static/favicon.svg` | Local workspace icon |\n",
         ]
     )
     write(output / "code-map.md", "\n".join(lines))
