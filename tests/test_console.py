@@ -28,7 +28,9 @@ def test_public_console_contains_no_credentials_or_memories(console, service):
     response = console.get("/")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "Memory console" in response.text
+    assert "Every conversation. One shared context." in response.text
+    assert 'id="graph"' in response.text
+    assert "/assets/shared-app.js" in response.text
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-store"
     for user in service.identities.users.values():

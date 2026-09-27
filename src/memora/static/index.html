@@ -1,16 +1,187 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Memora — Shared workspace</title>
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/shared-app.css">
-</head>
-<body>
-  <header class="topbar"><a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span>memora</a><div class="topbar-center"><span class="eyebrow">SHARED WORKSPACE</span><strong>Two conversations. One context.</strong></div><div class="connection"><span class="local-dot"></span><span id="model-status">Local model</span><button id="reset" class="quiet-button">Reset workspace</button></div></header>
-  <main class="workspace">
-    <section class="chat-panel" data-participant="participant-a"><div class="chat-heading"><div class="avatar avatar-a">A</div><div><input class="participant-name" value="Alex" aria-label="First participant name"><small>Private conversation</small></div><label class="share-toggle"><input class="share-checkbox" type="checkbox"><span>Share</span></label></div><div class="messages" id="messages-a"><div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div></div><form class="composer"><textarea placeholder="Message Alex’s assistant…" rows="2"></textarea><button class="send-button" type="submit">Send</button></form></section>
-    <section class="context-panel"><div class="context-heading"><div><span class="eyebrow">SHARED CONTEXT</span><h1>What connects the chats</h1></div><button id="refresh" class="quiet-button">Refresh</button></div><div class="graph-wrap"><svg id="graph" viewBox="0 0 600 520" role="img" aria-label="Shared context graph"></svg></div><div id="shared-list" class="shared-list"><div class="empty-context">Shared notes appear here when either person chooses Share.</div></div></section>
-    <section class="chat-panel" data-participant="participant-b"><div class="chat-heading"><div class="avatar avatar-b">B</div><div><input class="participant-name" value="Jordan" aria-label="Second participant name"><small>Private conversation</small></div><label class="share-toggle"><input class="share-checkbox" type="checkbox"><span>Share</span></label></div><div class="messages" id="messages-b"><div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div></div><form class="composer"><textarea placeholder="Message Jordan’s assistant…" rows="2"></textarea><button class="send-button" type="submit">Send</button></form></section>
-  </main>
-  <footer>Private chats stay in their own lane. Only short summaries cross into the shared context.</footer><script type="module" src="/assets/shared-app.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Memora — Team workspace</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/shared-app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"
+        ><span class="brand-mark"><i></i><i></i><i></i><i></i></span>memora</a
+      >
+      <div class="topbar-center">
+        <span class="eyebrow">TEAM WORKSPACE</span
+        ><strong>Every conversation. One shared context.</strong>
+      </div>
+      <div class="connection">
+        <span class="local-dot"></span
+        ><span id="model-status">Connecting…</span>
+      </div>
+      <button id="invite" class="quiet-button">Invite team</button>
+    </header>
+    <div
+      id="workspace-status"
+      class="workspace-status"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <main class="workspace">
+      <section class="chat-panel" aria-label="Your conversations">
+        <div class="chat-toolbar">
+          <div id="chat-tabs" role="tablist" aria-label="Your chats"></div>
+          <button id="add-chat" class="quiet-button">+ Add chat</button>
+        </div>
+        <div id="chat-content" role="tabpanel" aria-label="Active conversation">
+          <div class="chat-heading">
+            <div id="chat-avatar" class="avatar">?</div>
+            <div>
+              <input
+                id="participant-name"
+                class="participant-name"
+                maxlength="40"
+                aria-label="Chat name"
+                disabled
+              /><small>Visible only in this browser</small>
+            </div>
+            <button
+              id="share-toggle"
+              class="share-toggle"
+              type="button"
+              role="switch"
+              aria-label="Share notes"
+              aria-checked="false"
+              aria-describedby="share-help"
+              disabled
+            >
+              <span>Share notes</span>
+              <span class="switch-track" aria-hidden="true"
+                ><span class="switch-thumb"></span
+              ></span>
+              <span id="share-state" aria-hidden="true">Off</span>
+            </button>
+          </div>
+          <p id="share-help" class="share-help" aria-live="polite">
+            Off — new messages stay private. Previously shared notes remain in
+            the graph.
+          </p>
+          <div class="messages" id="messages">
+            <div class="empty-chat">
+              Join the workspace to start your conversation.
+            </div>
+          </div>
+          <form id="composer" class="composer">
+            <textarea
+              id="message-input"
+              aria-label="Message your assistant"
+              placeholder="Message your assistant…"
+              rows="3"
+              maxlength="4000"
+              disabled
+            ></textarea
+            ><button id="send" class="send-button" type="submit" disabled>
+              Send
+            </button>
+          </form>
+        </div>
+      </section>
+      <section class="context-panel" aria-label="Team shared context">
+        <div class="context-heading">
+          <div>
+            <span class="eyebrow">SHARED CONTEXT</span>
+            <h1>What connects your team</h1>
+            <small id="team-count">Connecting to the team…</small>
+          </div>
+          <button id="refresh" class="quiet-button">Refresh</button>
+        </div>
+        <div
+          id="team-members"
+          class="team-members"
+          aria-label="Team members"
+        ></div>
+        <div class="graph-tools">
+          <label for="graph-filter">Show</label
+          ><select id="graph-filter">
+            <option value="">Everyone</option></select
+          ><span id="graph-caption"
+            >Select a node to follow its connections.</span
+          >
+        </div>
+        <div class="graph-wrap">
+          <div
+            class="graph-viewport"
+            tabindex="0"
+            aria-label="Scrollable team graph"
+          >
+            <svg
+              id="graph"
+              viewBox="0 0 780 240"
+              role="group"
+              aria-label="Interactive team graph showing members, shared turns, and notes"
+            ></svg>
+          </div>
+          <div class="graph-legend">
+            <span><i class="edge-member"></i>Team member</span
+            ><span><i class="edge-conversation"></i>Conversation</span
+            ><span><i class="edge-contributed"></i>Shared note</span
+            ><span><i class="edge-contains"></i>Shared context</span>
+          </div>
+          <div id="graph-inspector" class="graph-inspector" aria-live="polite">
+            Select a node to see its connections.
+          </div>
+        </div>
+        <details class="shared-notes-details">
+          <summary id="shared-notes-count">Shared notes · 0</summary>
+          <div id="shared-list" class="shared-list"></div>
+        </details>
+      </section>
+    </main>
+    <footer>
+      Each browser owns its chats. Turn on Share notes to contribute to the
+      whole team. Changes appear automatically.
+    </footer>
+    <dialog id="join-dialog" aria-labelledby="join-title">
+      <form id="join-form">
+        <span class="eyebrow">YOUR PLACE IN THE TEAM</span>
+        <h2 id="join-title">Join the workspace</h2>
+        <p id="join-description">
+          Choose your name. Your conversation stays in this browser; shared
+          notes connect everyone.
+        </p>
+        <label for="join-name">Your name or chat name</label
+        ><input
+          id="join-name"
+          maxlength="40"
+          required
+          autocomplete="off"
+          placeholder="For example, Sam"
+        />
+        <p id="join-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" id="join-cancel" class="quiet-button" hidden>
+            Cancel</button
+          ><button id="join-submit" class="send-button" type="submit">
+            Join workspace
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="invite-dialog" aria-labelledby="invite-title">
+      <h2 id="invite-title">Invite your team</h2>
+      <p>
+        Open this link in another browser or device and choose a name. Everyone
+        joins the same shared graph.
+      </p>
+      <label for="invite-link">Team link</label
+      ><input id="invite-link" readonly />
+      <p id="invite-hint">Devices need to reach the same Memora server.</p>
+      <div class="dialog-actions">
+        <button id="invite-close" class="quiet-button">Close</button
+        ><button id="invite-copy" class="send-button">Copy link</button>
+      </div>
+    </dialog>
+    <script type="module" src="/assets/shared-app.js"></script>
+  </body>
+</html>

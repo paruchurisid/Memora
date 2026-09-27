@@ -1,8 +1,8 @@
 <p class="eyebrow">MEMORA / ENGINEERING HANDBOOK</p>
 
-# Shared memory. Documented decisions.
+# Shared chats. Connected context.
 
-Use this handbook to understand the code, connect agents, operate the service, and decide what to build next.
+Memora brings two independent conversations together through notes people choose to share. The workspace runs with a local Ollama model and shows those relationships in a live graph. Use this handbook for setup, integrations, operations, and implementation details.
 
 <div class="overview-grid" markdown>
 
@@ -36,7 +36,7 @@ Build a static artifact from this repository and serve it behind an access gate,
 
 ## Current implementation
 
-Memora {{ version }} provides event ACLs, perspective arbitration, revision history, provenance, lexical/semantic/hybrid retrieval, activity, agent administration, and labeled evaluations. The current workspace uses Neon PostgreSQL. Local JSON remains available for isolated work and compatibility.
+Memora {{ version }} provides the two-chat shared workspace, directed context graph, Ollama streaming, local chat persistence, plus the authenticated memory API, MCP tools, event ACLs, retrieval, and evaluations. The shared workspace data is local; the integration backend can use the configured JSON or PostgreSQL storage.
 
 The service remains a single-workspace implementation. Human sign-in, scoped/hashed credentials, large-scale database queries, and automated recovery are proposed work—not existing capabilities. [See the security boundary](security.md).
 
