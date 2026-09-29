@@ -1,16 +1,117 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Memora — Shared workspace</title>
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/shared-app.css">
-</head>
-<body>
-  <header class="topbar"><a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span>memora</a><div class="topbar-center"><span class="eyebrow">SHARED WORKSPACE</span><strong>Two conversations. One context.</strong></div><div class="connection"><span class="local-dot"></span><span id="model-status">Local model</span><button id="reset" class="quiet-button">Reset workspace</button></div></header>
-  <main class="workspace">
-    <section class="chat-panel" data-participant="participant-a"><div class="chat-heading"><div class="avatar avatar-a">A</div><div><input class="participant-name" value="Alex" aria-label="First participant name"><small>Private conversation</small></div><label class="share-toggle"><input class="share-checkbox" type="checkbox"><span>Share</span></label></div><div class="messages" id="messages-a"><div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div></div><form class="composer"><textarea placeholder="Message Alex’s assistant…" rows="2"></textarea><button class="send-button" type="submit">Send</button></form></section>
-    <section class="context-panel"><div class="context-heading"><div><span class="eyebrow">SHARED CONTEXT</span><h1>What connects the chats</h1></div><button id="refresh" class="quiet-button">Refresh</button></div><div class="graph-wrap"><svg id="graph" viewBox="0 0 600 520" role="img" aria-label="Shared context graph"></svg></div><div id="shared-list" class="shared-list"><div class="empty-context">Shared notes appear here when either person chooses Share.</div></div></section>
-    <section class="chat-panel" data-participant="participant-b"><div class="chat-heading"><div class="avatar avatar-b">B</div><div><input class="participant-name" value="Jordan" aria-label="Second participant name"><small>Private conversation</small></div><label class="share-toggle"><input class="share-checkbox" type="checkbox"><span>Share</span></label></div><div class="messages" id="messages-b"><div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div></div><form class="composer"><textarea placeholder="Message Jordan’s assistant…" rows="2"></textarea><button class="send-button" type="submit">Send</button></form></section>
-  </main>
-  <footer>Private chats stay in their own lane. Only short summaries cross into the shared context.</footer><script type="module" src="/assets/shared-app.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Memora — Shared workspace</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/shared-app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"
+        ><span class="brand-mark"><i></i><i></i><i></i><i></i></span>memora</a
+      >
+      <div class="topbar-center">
+        <span class="eyebrow">SHARED WORKSPACE</span
+        ><strong>Two conversations. One context.</strong>
+      </div>
+      <div class="connection">
+        <span class="local-dot"></span><span id="model-status">Local model</span
+        ><button id="reset" class="quiet-button">Reset workspace</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <section class="chat-panel" data-participant="participant-a">
+        <div class="chat-heading">
+          <div class="avatar avatar-a">A</div>
+          <div>
+            <input
+              class="participant-name"
+              value="Alex"
+              aria-label="First participant name"
+            /><small>Private conversation</small>
+          </div>
+          <label class="share-toggle"
+            ><input class="share-checkbox" type="checkbox" /><span
+              >Share</span
+            ></label
+          >
+        </div>
+        <div class="messages" id="messages-a">
+          <div class="empty-chat">
+            Start a conversation. Shared notes will appear in the center.
+          </div>
+        </div>
+        <form class="composer">
+          <textarea placeholder="Message Alex’s assistant…" rows="2"></textarea
+          ><button class="send-button" type="submit">Send</button>
+        </form>
+      </section>
+      <section class="context-panel">
+        <div class="context-heading">
+          <div>
+            <span class="eyebrow">SHARED CONTEXT</span>
+            <h1>What connects the chats</h1>
+          </div>
+          <button id="refresh" class="quiet-button">Refresh</button>
+        </div>
+        <div class="graph-toolbar">
+          <span id="graph-count">0 nodes · 0 edges</span
+          ><button id="graph-layout" class="quiet-button">Reset layout</button>
+        </div>
+        <p class="graph-help">
+          Drag nodes to arrange · Select a number to find its memory<br />Edges:
+          conversation order and source → shared summary
+        </p>
+        <div class="graph-wrap">
+          <svg
+            id="graph"
+            viewBox="0 0 600 520"
+            role="group"
+            aria-label="Shared context graph"
+          ></svg>
+        </div>
+        <div id="shared-list" class="shared-list">
+          <div class="empty-context">
+            Shared notes appear here when either person chooses Share.
+          </div>
+        </div>
+      </section>
+      <section class="chat-panel" data-participant="participant-b">
+        <div class="chat-heading">
+          <div class="avatar avatar-b">B</div>
+          <div>
+            <input
+              class="participant-name"
+              value="Jordan"
+              aria-label="Second participant name"
+            /><small>Private conversation</small>
+          </div>
+          <label class="share-toggle"
+            ><input class="share-checkbox" type="checkbox" /><span
+              >Share</span
+            ></label
+          >
+        </div>
+        <div class="messages" id="messages-b">
+          <div class="empty-chat">
+            Start a conversation. Shared notes will appear in the center.
+          </div>
+        </div>
+        <form class="composer">
+          <textarea
+            placeholder="Message Jordan’s assistant…"
+            rows="2"
+          ></textarea
+          ><button class="send-button" type="submit">Send</button>
+        </form>
+      </section>
+    </main>
+    <footer>
+      Private chats stay in their own lane. Only short summaries cross into the
+      shared context.
+    </footer>
+    <script type="module" src="/assets/shared-app.js"></script>
+  </body>
+</html>

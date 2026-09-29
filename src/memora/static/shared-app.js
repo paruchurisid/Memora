@@ -1,9 +1,118 @@
-const ids=["participant-a","participant-b"],state={share:{},memory:{},shared:[],names:{"participant-a":"Alex","participant-b":"Jordan"}};
-const $=(s,r=document)=>r.querySelector(s),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,options={}){const r=await fetch(`/shared-context/api${path}`,{...options,headers:{"Content-Type":"application/json","X-Memora-Participant":"workspace",...(options.headers||{})}});const d=await r.json();if(!r.ok)throw Error(d.detail||"Request failed");return d}
-function render(){for(const id of ids){const panel=document.querySelector(`[data-participant="${id}"]`),turns=state.memory[id]||[];$(".share-checkbox",panel).checked=!!state.share[id];$(".participant-name",panel).value=state.names[id]||id;$(".messages",panel).innerHTML=turns.length?turns.map(t=>`<div class="message user"><div><small>${esc(state.names[id]||id)}</small><div class="bubble">${esc(t.prompt)}</div></div></div><div class="message assistant"><div><small>Local assistant</small><div class="bubble">${esc(t.response)}${t.visibility==='shared'?'<br><small>✓ Shared a summary</small>':''}</div></div></div>`).join(""):'<div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div>';$(".messages",panel).scrollTop=$(".messages",panel).scrollHeight}$("#shared-list").innerHTML=state.shared.length?state.shared.map(e=>`<div class="shared-entry"><b>${esc(state.names[e.author]||e.author)}</b>${esc(e.summary)}</div>`).join(""):'<div class="empty-context">Shared notes appear here when either person chooses Share.</div>';drawGraph()}
-function drawGraph(){const svg=$("#graph"),a=state.memory[ids[0]]||[],b=state.memory[ids[1]]||[],s=state.shared||[];let out='';const node=(x,y,r,color,label,sub)=>{out+=`<circle class="graph-node" cx="${x}" cy="${y}" r="${r}" fill="${color}"/><text class="graph-label" x="${x}" y="${y+4}">${esc(label)}</text><text class="graph-note" x="${x}" y="${y+r+17}">${esc(sub)}</text>`};node(85,250,40,"#4a72d8",(state.names[ids[0]]||"Alex").slice(0,8),`${a.length} messages`);node(515,250,40,"#c56b58",(state.names[ids[1]]||"Jordan").slice(0,8),`${b.length} messages`);node(300,250,52,"#438b61","Shared",`${s.length} notes`);const branch=(x,y,tx,ty,text,shared)=>{out+=`<line class="graph-edge ${shared?'shared':''}" x1="${x}" y1="${y}" x2="${tx}" y2="${ty}"/><circle cx="${tx}" cy="${ty}" r="18" fill="${shared?'#dff2e5':'#e5ecff'}"/><text class="graph-note" x="${tx}" y="${ty+3}">${text}</text>`};a.slice(-4).forEach((_,i)=>branch(115,235,180,120+i*55,'chat',false));b.slice(-4).forEach((_,i)=>branch(485,235,420,120+i*55,'chat',false));s.slice(-6).forEach((_,i)=>branch(345,265,390,120+i*55,'note',true));svg.innerHTML=out}
-async function load(){const d=await api('/state');Object.assign(state,d.state);render();$("#model-status").textContent=state.mode==='live'?`Local model · ${state.model}`:'Local model · mock'}
-async function send(panel){const id=panel.dataset.participant,prompt=$("textarea",panel).value.trim();if(!prompt)return;const button=$("button",panel);button.disabled=true;try{const d=await api('/chat',{method:'POST',body:JSON.stringify({participant:id,prompt})});Object.assign(state,d.state);$("textarea",panel).value='';render()}catch(e){alert(e.message)}finally{button.disabled=false}}
-document.querySelectorAll('.chat-panel').forEach(panel=>{$(".composer",panel).addEventListener('submit',e=>{e.preventDefault();send(panel)});$("textarea",panel).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(panel)}});$(".share-checkbox",panel).addEventListener('change',async e=>{state.share[panel.dataset.participant]=e.target.checked;await api('/toggle',{method:'POST',body:JSON.stringify({participant:panel.dataset.participant,share:e.target.checked})});render()});$(".participant-name",panel).addEventListener('change',e=>{state.names[panel.dataset.participant]=e.target.value.trim()||panel.dataset.participant;render()})});
-$("#refresh").addEventListener('click',load);$("#reset").addEventListener('click',async()=>{if(confirm('Clear both conversations and the shared context?')){const d=await api('/reset',{method:'POST',body:'{}'});Object.assign(state,d.state);render()}});load().catch(e=>alert(e.message));
+import { drawMemoryGraph } from "./memory-graph.js";
+const ids = ["participant-a", "participant-b"],
+  state = {
+    share: {},
+    memory: {},
+    shared: [],
+    names: { "participant-a": "Alex", "participant-b": "Jordan" },
+  };
+const $ = (s, r = document) => r.querySelector(s),
+  esc = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+async function api(path, options = {}) {
+  const r = await fetch(`/shared-context/api${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Memora-Participant": "workspace",
+      ...(options.headers || {}),
+    },
+  });
+  const d = await r.json();
+  if (!r.ok) throw Error(d.detail || "Request failed");
+  return d;
+}
+function render() {
+  for (const id of ids) {
+    const panel = document.querySelector(`[data-participant="${id}"]`),
+      turns = state.memory[id] || [];
+    $(".share-checkbox", panel).checked = !!state.share[id];
+    $(".participant-name", panel).value = state.names[id] || id;
+    $(".messages", panel).innerHTML = turns.length
+      ? turns
+          .map(
+            (t) =>
+              `<div class="message user"><div><small>${esc(state.names[id] || id)}</small><div class="bubble">${esc(t.prompt)}</div></div></div><div class="message assistant"><div><small>Local assistant</small><div class="bubble">${esc(t.response)}${t.visibility === "shared" ? "<br><small>✓ Shared a summary</small>" : ""}</div></div></div>`,
+          )
+          .join("")
+      : '<div class="empty-chat">Start a conversation. Shared notes will appear in the center.</div>';
+    $(".messages", panel).scrollTop = $(".messages", panel).scrollHeight;
+  }
+  drawMemoryGraph(state);
+}
+async function load() {
+  const d = await api("/state");
+  Object.assign(state, d.state);
+  render();
+  $("#model-status").textContent =
+    state.mode === "live"
+      ? `Local model · ${state.model}`
+      : "Local model · mock";
+}
+async function send(panel) {
+  const id = panel.dataset.participant,
+    prompt = $("textarea", panel).value.trim();
+  if (!prompt) return;
+  const button = $("button", panel);
+  button.disabled = true;
+  try {
+    const d = await api("/chat", {
+      method: "POST",
+      body: JSON.stringify({ participant: id, prompt }),
+    });
+    Object.assign(state, d.state);
+    $("textarea", panel).value = "";
+    render();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+document.querySelectorAll(".chat-panel").forEach((panel) => {
+  $(".composer", panel).addEventListener("submit", (e) => {
+    e.preventDefault();
+    send(panel);
+  });
+  $("textarea", panel).addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send(panel);
+    }
+  });
+  $(".share-checkbox", panel).addEventListener("change", async (e) => {
+    state.share[panel.dataset.participant] = e.target.checked;
+    await api("/toggle", {
+      method: "POST",
+      body: JSON.stringify({
+        participant: panel.dataset.participant,
+        share: e.target.checked,
+      }),
+    });
+    render();
+  });
+  $(".participant-name", panel).addEventListener("change", (e) => {
+    state.names[panel.dataset.participant] =
+      e.target.value.trim() || panel.dataset.participant;
+    render();
+  });
+});
+$("#refresh").addEventListener("click", load);
+$("#reset").addEventListener("click", async () => {
+  if (confirm("Clear both conversations and the shared context?")) {
+    const d = await api("/reset", { method: "POST", body: "{}" });
+    Object.assign(state, d.state);
+    render();
+  }
+});
+load().catch((e) => alert(e.message));
