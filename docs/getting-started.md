@@ -1,8 +1,39 @@
-# Quick start
+# Start the shared workspace
 
 ## Fresh checkout
 
-Use Python 3.11+ and uv. Node is needed for console tests, not the running API.
+Install Ollama and uv, then download the default model once:
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+From the project folder, install and start Memora:
+
+```sh
+uv sync --frozen
+uv run memora serve
+```
+
+Open `http://127.0.0.1:8000/` and choose a name to join. Each browser owns its chats, and **Add chat** creates another named conversation. Turn on **Share notes** before sending a message to contribute to the team graph. The graph updates automatically, includes every participant, and supports member filtering and full note/source inspection. Notes are created from the exchange without a second model call. Ollama replies stream into the chat while generating.
+
+Chat history, member names, and browser sessions are saved locally in `data/shared_context.json`. Each browser receives a session automatically when joining; no manual token configuration or online model API key is required. Other browsers can read shared notes and the team graph, but cannot read or write your private chats. Global reset is an authenticated administrator operation.
+
+The **Share notes** switch defaults to **Off** for each new chat. **On** publishes a note from each new message and reply; **Off** keeps new exchanges private. The setting must finish saving before sending, and stays fixed during a reply. Previously shared notes remain visible when you switch off. Shared replies exclude earlier private exchanges from their model context, while private replies can still use your own chat history. Turning sharing on does not publish earlier private messages.
+
+## Join from eight browsers or devices
+
+Keep one Memora server running on the team's trusted local network:
+
+```sh
+uv run memora serve --host 0.0.0.0 --public-url http://YOUR-LAN-IP:8000
+```
+
+Replace `YOUR-LAN-IP` with the server computer's network address. **Invite team** copies that address, and every teammate opens it and chooses a name. Different browsers have separate identities; tabs in the same browser can switch between its owned chats. A localhost address only reaches the computer on which that browser runs. All participants feed one shared graph and use the same Ollama instance. This demo has one team workspace per server; use one server process for its JSON persistence.
+
+## Developer interfaces
+
+To use the authenticated memory API or MCP tools, initialize identities before starting:
 
 ```sh
 uv sync --frozen --extra dev --extra docs
@@ -10,7 +41,7 @@ uv run memora init
 uv run memora serve
 ```
 
-`init` creates local identities and refuses to overwrite an existing configuration. Open `http://127.0.0.1:8000/`, select **Connect agent**, and supply your assigned token. The initial owner can manage identities; an owner does not automatically see another user's private memories.
+The token configuration is for the developer/API tools, not for the team workspace.
 
 ## Existing configured workspace
 

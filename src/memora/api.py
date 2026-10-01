@@ -1,10 +1,11 @@
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
@@ -37,8 +38,8 @@ from .models import (
     StoreInput,
 )
 from .remote import remote_app
-from .storage import StorageError
 from .shared_context import SharedContext
+from .storage import StorageError
 
 
 def create_app(service, public_url="http://127.0.0.1:8000"):
@@ -60,7 +61,8 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     bearer = HTTPBearer(auto_error=False)
     console = ConsoleBridge(service)
     benchmarks = Benchmarks(service)
-    shared_context = SharedContext()
+    shared_context = SharedContext(service.storage.directory / "shared_context.json")
+    app.state.shared_context = shared_context
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -102,11 +104,41 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ):
-        """Use Memora auth when available; allow friendly local Ollama use otherwise."""
+        """Bind a browser to its own chats, or use an authenticated integration identity."""
         if credentials is not None:
-            return service.identities.authenticate(credentials.credentials)
-        participant = (request.headers.get("X-Memora-Participant") or "You").strip()[:80]
-        return SimpleNamespace(id=participant or "You")
+            user = service.identities.authenticate(credentials.credentials)
+            shared_context._ensure_user(user.id)
+            return SimpleNamespace(id=user.id, owned=[user.id])
+        session = shared_context.session(request.cookies.get("memora_participant"))
+        if session:
+            return SimpleNamespace(id=session["active"], owned=session["participants"])
+        return None
+
+    def shared_context_member(user=Depends(shared_context_identity)):
+        if user is None:
+            raise MemoryError("Join the workspace to start a chat", 401)
+        return user
+
+    def workspace_result(user, participant=None):
+        return {
+            "state": shared_context.snapshot(
+                participant or (user.id if user else None), user.owned if user else []
+            ),
+            "user": participant or (user.id if user else None),
+            "team_url": public_url.rstrip("/") + "/",
+        }
+
+    def owned_participant(body, user):
+        participant = body.get("participant", user.id)
+        if participant not in user.owned:
+            raise MemoryError("This chat belongs to another browser", 403)
+        return participant
+
+    def participant_name(body):
+        name = body.get("name")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+            raise MemoryError("Enter a name between 1 and 40 characters", 422)
+        return name.strip()
 
     def reader(user_id: str | None = None, user=Depends(identity)):
         service.identities.bind(user, user_id)
@@ -122,7 +154,7 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             "service": "Memora",
             "version": __version__,
             "status": "ok",
-            "description": "Shared memory API for agents. Open / for the memory console.",
+            "description": "Team chat workspace with a central shared-context graph, plus a memory API for integrations.",
             "health": "/health",
             "authentication": "Memory routes require an Authorization: Bearer <token> header.",
             "getting_started": {
@@ -147,23 +179,78 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         return RedirectResponse("/", status_code=307)
 
     @app.get("/shared-context/api/state")
-    def shared_context_state(user=Depends(shared_context_identity)):
-        shared_context._ensure_user(user.id)
-        return {"state": shared_context.snapshot(), "user": user.id}
+    def shared_context_state(participant: str | None = None, user=Depends(shared_context_identity)):
+        if participant and (user is None or participant not in user.owned):
+            raise MemoryError("This chat belongs to another browser", 403)
+        return workspace_result(user, participant)
+
+    @app.post("/shared-context/api/join", status_code=201)
+    def shared_context_join(body: dict, request: Request, response: Response):
+        token, participant = shared_context.join(
+            participant_name(body), request.cookies.get("memora_participant")
+        )
+        response.set_cookie(
+            "memora_participant",
+            token,
+            httponly=True,
+            samesite="lax",
+            secure=request.url.scheme == "https",
+            max_age=30 * 86400,
+        )
+        session = shared_context.session(token)
+        return workspace_result(SimpleNamespace(id=participant, owned=session["participants"]))
+
+    @app.post("/shared-context/api/select")
+    def shared_context_select(body: dict, request: Request, user=Depends(shared_context_member)):
+        participant = owned_participant(body, user)
+        token = request.cookies.get("memora_participant")
+        if token:
+            shared_context.select(token, participant)
+        return workspace_result(user, participant)
+
+    @app.post("/shared-context/api/profile")
+    def shared_context_profile(body: dict, user=Depends(shared_context_member)):
+        participant = owned_participant(body, user)
+        shared_context.rename(participant, participant_name(body))
+        return workspace_result(user, participant)
 
     @app.post("/shared-context/api/toggle")
-    def shared_context_toggle(request: dict, user=Depends(shared_context_identity)):
+    def shared_context_toggle(request: dict, user=Depends(shared_context_member)):
         share = request.get("share")
         if not isinstance(share, bool):
             raise MemoryError("Expected a boolean share value", 422)
-        participant = request.get("participant") if isinstance(request.get("participant"), str) else user.id
-        shared_context.toggle(participant.strip()[:80] or user.id, share)
-        return {"state": shared_context.snapshot()}
+        participant = owned_participant(request, user)
+        shared_context.toggle(participant, share)
+        return workspace_result(user, participant)
+
+    @app.post("/shared-context/api/chat/stream")
+    def shared_context_chat_stream(request: dict, user=Depends(shared_context_member)):
+        participant = owned_participant(request, user)
+        prompt = request.get("prompt") if isinstance(request.get("prompt"), str) else ""
+        prompt = prompt.strip()
+        if not prompt:
+            raise MemoryError("Message must not be empty", 422)
+        if len(prompt) > 4000:
+            raise MemoryError("Message is too long", 422)
+
+        def events():
+            try:
+                for item in shared_context.chat_stream(participant, prompt):
+                    if item["type"] == "done":
+                        item["state"] = shared_context.snapshot(participant, user.owned)
+                    yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+            except (RuntimeError, TimeoutError) as exc:
+                yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.post("/shared-context/api/chat")
-    def shared_context_chat(request: dict, user=Depends(shared_context_identity)):
-        participant = request.get("participant") if isinstance(request.get("participant"), str) else user.id
-        participant = participant.strip()[:80] or user.id
+    def shared_context_chat(request: dict, user=Depends(shared_context_member)):
+        participant = owned_participant(request, user)
         prompt = request.get("prompt") if isinstance(request.get("prompt"), str) else ""
         prompt = prompt.strip()
         if not prompt:
@@ -174,12 +261,27 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             reply = shared_context.chat(participant, prompt)
         except RuntimeError as exc:
             raise MemoryError(str(exc), 502) from exc
-        return {"state": shared_context.snapshot(), "reply": reply}
+        return {**workspace_result(user, participant), "reply": reply}
 
     @app.post("/shared-context/api/reset")
-    def shared_context_reset(user=Depends(shared_context_identity)):
-        shared_context.reset()
-        return {"state": shared_context.snapshot()}
+    def shared_context_reset(
+        request: Request,
+        response: Response,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ):
+        local_demo = request.client is not None and request.client.host in {"127.0.0.1", "::1"}
+        if not local_demo:
+            if credentials is None:
+                raise MemoryError("Workspace administrator access required", 401)
+            user = service.identities.authenticate(credentials.credentials)
+            if not service.identities.is_admin(user):
+                raise MemoryError("Workspace administrator access required", 403)
+        try:
+            shared_context.reset()
+        except RuntimeError as exc:
+            raise MemoryError(str(exc), 409) from exc
+        response.delete_cookie("memora_participant")
+        return workspace_result(None)
 
     @app.get("/console/identity")
     def console_identity(user=Depends(identity)):
