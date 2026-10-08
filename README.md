@@ -4,6 +4,16 @@ Memora is a local-first team workspace with independent AI chats and one live sh
 
 Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
 
+## Live software incidents
+
+Open **Incidents** in the workspace header, or visit `/incidents`, for a separate software incident mode. Use your existing browser identity or join with your name. Open an incident with its affected service, severity, owner, and initial impact, then contribute updates, hypotheses, evidence links, and actions to its live timeline.
+
+Every incident also has a **Shared ticket AI** conversation. Ask for diagnostic checks, discuss findings, and let another teammate continue the same conversation. Prompts and replies retain their authorship and persist with the ticket. The assistant uses that ticket's details, recent evidence, and previous completed exchanges; private workspace chats and other incidents stay outside its context. The existing configured model powers the conversation, with local Ollama as the default.
+
+People confirm status changes, review hypotheses with a rationale, and resolve incidents with a root cause and resolution. Reopening preserves the earlier resolution in the timeline. AI agents use existing bearer credentials with the incident HTTP API or the MCP tools `incident.list`, `incident.get`, `incident.create`, `incident.update`, and `incident.chat`; they can contribute but cannot confirm human decisions. Summaries cite original incident updates.
+
+Incidents are shared with all joined members and configured integration identities in this local team workspace. They persist separately in `data/incidents.json`, even when the memory backend uses PostgreSQL. Existing memory backup/restore commands do not include this file; preserve it separately while the server is stopped. See [the incident guide](docs/incidents.md) for the workflow, integration examples, and storage boundary.
+
 ## Internal documentation platform
 
 The engineering handbook is a separate, searchable site with architecture, operations, generated HTTP/MCP/schema references, a source map, changelog, and a prioritized **20-item backlog** (6 P0, 8 P1, 6 P2).

@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Memora — Live incidents</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/incidents.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Memora home"
+        ><span class="brand-mark" aria-hidden="true"
+          ><i></i><i></i><i></i><i></i></span
+        >memora</a
+      >
+      <nav aria-label="Workspace mode">
+        <a href="/">Chat workspace</a>
+        <a href="/incidents" aria-current="page">Incidents</a>
+      </nav>
+      <div class="connection">
+        <span id="sync-dot" class="local-dot"></span
+        ><span id="sync-state">Connecting…</span>
+      </div>
+      <span id="actor-name" class="actor-name"></span>
+    </header>
+    <main>
+      <div class="page-heading">
+        <div>
+          <span class="eyebrow">LIVE INCIDENT WORKSPACE</span>
+          <h1>Investigate together.</h1>
+          <p>One timeline for updates, evidence, and the path to recovery.</p>
+        </div>
+        <div class="heading-actions">
+          <button id="refresh" class="quiet-button" type="button">
+            Refresh</button
+          ><button
+            id="new-incident"
+            class="primary-button"
+            type="button"
+            disabled
+          >
+            + New incident
+          </button>
+        </div>
+      </div>
+      <div
+        id="workspace-status"
+        class="workspace-status"
+        role="status"
+        aria-live="polite"
+      ></div>
+      <div class="incident-workspace">
+        <aside class="incident-browser panel" aria-label="Incident list">
+          <div class="browser-heading">
+            <h2>Incidents</h2>
+            <span id="active-count" class="count">0 active</span>
+          </div>
+          <label class="sr-only" for="incident-search">Search incidents</label>
+          <input
+            id="incident-search"
+            type="search"
+            placeholder="Search title, service, or owner…"
+          />
+          <div
+            class="list-filters"
+            role="group"
+            aria-label="Incident status filter"
+          >
+            <button type="button" data-filter="active" aria-pressed="true">
+              Active
+            </button>
+            <button type="button" data-filter="resolved" aria-pressed="false">
+              Resolved
+            </button>
+            <button type="button" data-filter="all" aria-pressed="false">
+              All
+            </button>
+          </div>
+          <div id="incident-list" class="incident-list">
+            <p class="empty-state">Loading incidents…</p>
+          </div>
+        </aside>
+        <section
+          id="empty-detail"
+          class="panel empty-detail"
+          aria-label="No incident selected"
+        >
+          <div class="empty-symbol" aria-hidden="true">◎</div>
+          <h2>A shared place to find the cause.</h2>
+          <p>
+            Create an incident to bring the investigation, evidence, and team
+            updates into one timeline.
+          </p>
+        </section>
+        <section
+          id="incident-detail"
+          class="incident-detail"
+          aria-label="Selected incident"
+          hidden
+        >
+          <div class="detail-main panel">
+            <div class="detail-heading">
+              <div class="incident-badges">
+                <span id="detail-severity" class="badge"></span
+                ><span id="detail-status" class="badge"></span>
+              </div>
+              <h2 id="detail-title"></h2>
+              <p id="detail-description"></p>
+              <div id="detail-meta" class="detail-meta"></div>
+            </div>
+            <section class="ticket-ai" aria-labelledby="ticket-ai-title">
+              <div class="ticket-ai-heading">
+                <div>
+                  <span class="eyebrow">SHARED TICKET AI</span>
+                  <h3 id="ticket-ai-title">AI conversation</h3>
+                </div>
+                <span id="chat-state" class="badge">Ticket context</span>
+              </div>
+              <p class="chat-sharing-note">
+                Everyone on this ticket can see this conversation and continue
+                it.
+              </p>
+              <p class="chat-context-note">
+                Uses this incident's updates, evidence, hypotheses, and prior
+                conversation.
+              </p>
+              <div
+                id="ticket-chat"
+                class="ticket-chat"
+                role="log"
+                aria-label="Shared incident AI conversation"
+                aria-live="polite"
+                aria-relevant="additions text"
+              ></div>
+              <p id="chat-error" class="form-error chat-error" role="alert"></p>
+              <form id="chat-form" class="chat-composer">
+                <label class="sr-only" for="chat-prompt"
+                  >Ask the ticket AI</label
+                ><textarea
+                  id="chat-prompt"
+                  rows="2"
+                  maxlength="4000"
+                  required
+                  placeholder="Ask about the evidence, compare hypotheses, or continue your teammate's investigation…"
+                ></textarea>
+                <div class="composer-footer">
+                  <span id="chat-help" class="muted"
+                    >Prompts and replies are shared with this ticket.</span
+                  ><button id="chat-send" class="primary-button" type="submit">
+                    Ask ticket AI
+                  </button>
+                </div>
+              </form>
+            </section>
+            <div class="timeline-heading">
+              <div>
+                <span class="eyebrow">TEAM UPDATES</span>
+                <h3>Live timeline</h3>
+              </div>
+              <span id="update-count" class="muted"></span>
+            </div>
+            <ol id="timeline" class="timeline"></ol>
+            <form id="update-form" class="update-composer">
+              <div class="composer-heading">
+                <h3>Add to the investigation</h3>
+                <label for="update-kind" class="sr-only">Update type</label
+                ><select id="update-kind">
+                  <option value="update">Update</option>
+                  <option value="hypothesis">Hypothesis</option>
+                  <option value="evidence">Evidence</option>
+                  <option value="action">Action</option>
+                  <option value="summary">Summary</option>
+                </select>
+              </div>
+              <label class="sr-only" for="update-content">Your update</label
+              ><textarea
+                id="update-content"
+                rows="3"
+                maxlength="6000"
+                required
+                placeholder="What changed, what did you find, or what should we try?"
+              ></textarea>
+              <div class="source-fields">
+                <div>
+                  <label for="update-source"
+                    >Evidence link <span class="muted">optional</span></label
+                  ><input
+                    id="update-source"
+                    type="url"
+                    maxlength="2048"
+                    placeholder="https://…"
+                  />
+                </div>
+                <div>
+                  <label for="update-sources"
+                    >Source updates
+                    <span id="source-requirement" class="muted"
+                      >optional</span
+                    ></label
+                  ><select
+                    id="update-sources"
+                    multiple
+                    aria-describedby="sources-help"
+                  ></select
+                  ><small id="sources-help"
+                    >Choose timeline entries that support this update.</small
+                  >
+                </div>
+              </div>
+              <div class="composer-footer">
+                <span id="composer-help" class="muted"
+                  >Visible to everyone in this incident.</span
+                ><button id="post-update" class="primary-button" type="submit">
+                  Post update
+                </button>
+              </div>
+            </form>
+          </div>
+          <aside
+            class="investigation-sidebar"
+            aria-label="Investigation details"
+          >
+            <section class="panel brief-panel">
+              <span class="eyebrow">CURRENT BRIEF</span>
+              <h3>Where things stand</h3>
+              <p id="brief-summary"></p>
+              <div id="brief-findings"></div>
+              <div id="brief-recent"></div>
+              <p class="brief-note">
+                Incident details and recent updates. Follow the sources for full
+                context.
+              </p>
+            </section>
+            <section class="panel hypotheses-panel">
+              <div class="section-heading">
+                <h3>Hypotheses</h3>
+                <span id="hypothesis-count" class="count">0</span>
+              </div>
+              <div id="hypotheses"></div>
+            </section>
+            <section id="manage-panel" class="panel manage-panel">
+              <span class="eyebrow">INCIDENT CONTROL</span>
+              <h3>Coordinate the response</h3>
+              <p id="manage-help" class="muted">
+                People confirm status changes and the final resolution.
+              </p>
+              <form id="manage-form">
+                <fieldset id="manage-fields">
+                  <label for="incident-owner">Owner</label
+                  ><input
+                    id="incident-owner"
+                    maxlength="80"
+                    placeholder="Who is coordinating?"
+                  />
+                  <div class="form-row">
+                    <div>
+                      <label for="incident-severity">Severity</label
+                      ><select id="incident-severity">
+                        <option value="SEV1">SEV1 · Critical</option>
+                        <option value="SEV2">SEV2 · Major</option>
+                        <option value="SEV3">SEV3 · Minor</option>
+                        <option value="SEV4">SEV4 · Low</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="incident-status">Status</label
+                      ><select id="incident-status">
+                        <option value="investigating">Investigating</option>
+                        <option value="identified">Identified</option>
+                        <option value="monitoring">Monitoring</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button id="save-details" type="submit" class="quiet-button">
+                    Save details
+                  </button>
+                </fieldset>
+              </form>
+              <details id="resolve-details">
+                <summary>Confirm resolution</summary>
+                <form id="resolve-form">
+                  <fieldset id="resolve-fields">
+                    <label for="root-cause">Confirmed root cause</label
+                    ><textarea
+                      id="root-cause"
+                      rows="3"
+                      maxlength="4000"
+                      required
+                      placeholder="What caused the incident?"
+                    ></textarea
+                    ><label for="resolution">Resolution and verification</label
+                    ><textarea
+                      id="resolution"
+                      rows="3"
+                      maxlength="4000"
+                      required
+                      placeholder="What fixed it, and how did you verify recovery?"
+                    ></textarea
+                    ><label class="checkbox-label"
+                      ><input
+                        id="confirm-resolution"
+                        type="checkbox"
+                        required
+                      />I confirm the cause and recovery have been
+                      reviewed.</label
+                    ><button
+                      id="resolve-incident"
+                      class="primary-button"
+                      type="submit"
+                    >
+                      Resolve incident
+                    </button>
+                  </fieldset>
+                </form>
+              </details>
+              <button
+                id="reopen-incident"
+                class="quiet-button"
+                type="button"
+                hidden
+              >
+                Reopen investigation
+              </button>
+            </section>
+          </aside>
+        </section>
+      </div>
+    </main>
+    <footer>
+      Direct updates from your team and AI agents. Hypotheses stay visible until
+      reviewed.
+    </footer>
+    <dialog id="join-dialog" aria-labelledby="join-title">
+      <form id="join-form">
+        <span class="eyebrow">JOIN YOUR TEAM</span>
+        <h2 id="join-title">Your place in the response.</h2>
+        <p>
+          Use your name to contribute updates. Your existing Memora identity
+          also works here.
+        </p>
+        <label for="join-name">Your name</label
+        ><input
+          id="join-name"
+          maxlength="40"
+          required
+          autocomplete="name"
+          placeholder="For example, Sam"
+        />
+        <p id="join-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="join-submit" class="primary-button" type="submit">
+            Join workspace
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="create-dialog" aria-labelledby="create-title">
+      <form id="create-form">
+        <span class="eyebrow">START THE RESPONSE</span>
+        <h2 id="create-title">New software incident</h2>
+        <label for="create-name">Incident title</label
+        ><input
+          id="create-name"
+          maxlength="160"
+          required
+          placeholder="For example, elevated checkout errors"
+        /><label for="create-summary">Impact and initial context</label
+        ><textarea
+          id="create-summary"
+          rows="3"
+          maxlength="4000"
+          required
+          placeholder="What is failing, who is affected, and when did it start?"
+        ></textarea
+        ><label for="create-service">Affected service</label
+        ><input
+          id="create-service"
+          maxlength="120"
+          required
+          placeholder="For example, checkout API"
+        />
+        <div class="form-row">
+          <div>
+            <label for="create-severity">Severity</label
+            ><select id="create-severity">
+              <option value="SEV1">SEV1 · Critical</option>
+              <option value="SEV2" selected>SEV2 · Major</option>
+              <option value="SEV3">SEV3 · Minor</option>
+              <option value="SEV4">SEV4 · Low</option>
+            </select>
+          </div>
+          <div>
+            <label for="create-owner"
+              >Owner <span class="muted">optional</span></label
+            ><input
+              id="create-owner"
+              maxlength="80"
+              placeholder="Response coordinator"
+            />
+          </div>
+        </div>
+        <p id="create-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="create-cancel" class="quiet-button" type="button">
+            Cancel</button
+          ><button id="create-submit" class="primary-button" type="submit">
+            Create incident
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/assets/incidents.js" defer></script>
+  </body>
+</html>

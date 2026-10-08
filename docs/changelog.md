@@ -2,6 +2,20 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-10-08 — Shared ticket AI
+
+- Added a shared AI conversation inside each incident, with teammate attribution, streamed replies, persisted history, and context links.
+- Model context includes this ticket's details, recent updates, and completed exchanges, bounded to the configured context window. Other tickets and private workspace chats are excluded.
+- Added `incident.chat` through MCP and a browser streaming endpoint. Concurrent replies, retries, disconnects, and stalled requests retain explicit outcomes without changing human-reviewed decisions.
+- Reused the configured AI provider and verified a persisted reply from the local `llama3.2:3b` model in disposable storage.
+
+## 2026-10-08 — Live software incidents
+
+- Added a separate `/incidents` mode with a live timeline, service/severity/owner fields, hypotheses, evidence, actions, and reviewed resolutions.
+- Browser participants confirm status and hypothesis reviews; authenticated agents contribute through HTTP or four incident MCP tools. Summaries cite original updates.
+- Incident records use a separate, locked, atomically replaced local JSON file. Human changes check the expected version; reopening retains prior resolution history.
+- Chat conversations and the memory API retain their existing workflows. The incident guide documents local team visibility and separate backup requirements.
+
 ## 2026-09-09 — Engineering documentation platform
 
 - Added a separately deployable, searchable handbook with architecture, code map, integration references, operations, and a 20-item prioritized backlog.

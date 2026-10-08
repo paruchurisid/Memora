@@ -58,6 +58,11 @@ async def test_two_real_mcp_agents_share_persisted_memory(tmp_path, identities):
             "memory.merge",
             "memory.revert",
             "memory.publish",
+            "incident.list",
+            "incident.get",
+            "incident.create",
+            "incident.update",
+            "incident.chat",
         } == {tool.name for tool in listed.tools}
         private = structured(await bob.call_tool("store", {"content": "Bob private secret"}))
         assert structured(await alice.call_tool("retrieve", {"query": "secret"})) == []

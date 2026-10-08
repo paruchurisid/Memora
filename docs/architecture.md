@@ -28,6 +28,8 @@ HTTP REST client ── FastAPI authentication ───────────
 | `models.py` | Request validation, source references, identity and input types |
 | `storage.py`, `postgres.py`, `runtime.py` | Transactions, export/import, backend selection |
 | `search.py` | Local embedding model and bounded content cache |
+| `incidents.py` | Separate local incident records, attributed updates, cited summaries, human review, and version checks |
+| `incident_assistant.py` | Incident-scoped model context, shared AI exchanges, idempotent retries, and streamed replies |
 | `evaluation.py`, `benchmarks.py` | Independent labels, metrics, isolated runs and persisted reports |
 
 Use the [code map](generated/code-map.md) for current symbol names and lines.
@@ -37,6 +39,10 @@ Use the [code map](generated/code-map.md) for current symbol names and lines.
 JSON operations acquire a cross-process file lock and replay a redo journal after interrupted commits. PostgreSQL uses JSONB collections and a workspace advisory transaction lock. Both present the service with a consistent state dictionary for each transaction.
 
 The adapter currently loads the entire workspace, including audit history. PostgreSQL adds durability and transactional consistency, but this implementation does not yet provide efficient large-scale query execution. [MEM-105](generated/backlog.md#mem-105) covers database-side filtering and pagination.
+
+Software incidents use a separate `incidents.json` file in the configured data directory. Every operation refreshes it under a file lock; writes validate the record and atomically replace the file. Browser participants and bearer/MCP integrations see the same local team incidents. Bearer clients always act as agents, while cookie-bound browser participants confirm decisions. The incident UI polls for live contributions without importing private chat history. Memory backend selection and backup/restore do not include this file; see [Software incidents](incidents.md).
+
+Each incident also stores a shared AI conversation. A pending turn is persisted before inference; a file-locked five-minute lease serializes replies across processes. Context captures the incident's decision version and records the update/previous-turn IDs supplied to the model. Generation uses the configured model through a stateless provider method that neither reads nor writes private chat state. Chat activity updates the incident's activity timestamp while leaving its decision version, timeline, and human review fields intact. Existing incident records without a `chat` field read as an empty conversation.
 
 ## Trust boundaries
 

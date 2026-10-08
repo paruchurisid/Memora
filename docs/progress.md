@@ -2,6 +2,23 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## Shared ticket AI (2026-10-08)
+
+- Added a shared AI conversation above each incident's timeline. Prompts and completed replies persist with author identity, timestamps, model name, and references to context supplied to the model.
+- Teammates can follow pending exchanges and continue the same conversation. Model input includes only this incident's evidence and completed history; private chats, global shared notes, and other incidents are excluded.
+- Added a streaming HTTP endpoint and `incident.chat` MCP tool. Replies use the existing configured provider with explicit failures, request-key replay, a cross-process pending lease, and disconnect recovery. AI chat never changes incident decisions or official timeline updates.
+- Existing incident records remain compatible. The incident guide covers context limits, team visibility, errors, and backup of shared conversations.
+- Verification: **186 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 31 frontend tests passed**. Changed-file Ruff/format checks, frontend syntax/Prettier checks, and strict documentation build/artifact checks passed. A disposable local Ollama smoke test saved a complete 1,276-character reply from `llama3.2:3b`, confirmed persistence after reopening the store, and preserved incident status and timeline version. Visual browser review remains unavailable in this session.
+
+## Software incident mode (2026-10-08)
+
+- Added a separate incident workspace at `/incidents`, linked from the chat workspace. Direct contributions from people and agents feed each incident's attributed timeline.
+- Incident status, severity, owner, hypotheses, evidence, actions, root cause, and resolution belong to incident records. Human review changes require an expected version; agents cannot confirm status, reviews, or resolutions.
+- Added four authenticated MCP tools: `incident.list`, `incident.get`, `incident.create`, and `incident.update`. Agent summaries cite existing incident updates; URLs are stored without fetching.
+- The local team shares incidents under the existing browser-session and bearer-identity model. `data/incidents.json` uses its own file lock and atomic persistence and is outside the existing memory backup/export contract.
+- See [Software incidents](incidents.md) for operation and integration.
+- Verification: **136 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 20 frontend tests passed**. Changed Python files pass Ruff and formatting checks; changed frontend files pass Prettier and JavaScript syntax checks. Strict docs build and artifact checks passed. Repository-wide Ruff still reports pre-existing issues in the demo/prototype scripts. Browser visual review was unavailable because this session exposed no browser surface.
+
 ## Shared workspace rebuild (2026-09-26)
 
 - Replaced the primary browser surface with two independent local chats surrounding the shared context graph. Generic participant names are editable; each chat has its own share control.
@@ -55,7 +72,7 @@ Reviewed branch snapshots can be published through `memory.publish` by a workspa
 
 ## Working surface
 
-The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 22 tools, the browser workspace and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
+The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 27 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
 
 ## Remaining limitations
 
