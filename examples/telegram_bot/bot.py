@@ -158,12 +158,14 @@ def workspace_notes(client: httpx.Client) -> list[dict]:
     for entry in state.get("shared", []):
         if isinstance(entry, dict) and isinstance(entry.get("id"), int) and entry.get("summary"):
             said, ai = split_note(entry)
-            notes.append({
-                "id": entry["id"],
-                "author": names.get(entry.get("author"), entry.get("author") or "Teammate"),
-                "said": said,
-                "ai": ai,
-            })
+            notes.append(
+                {
+                    "id": entry["id"],
+                    "author": names.get(entry.get("author"), entry.get("author") or "Teammate"),
+                    "said": said,
+                    "ai": ai,
+                }
+            )
     return sorted(notes, key=lambda n: n["id"])
 
 
@@ -192,8 +194,13 @@ def notes_block(notes: list[dict]) -> str:
 
 def summarize_notes(client: httpx.Client, notes: list[dict], prompt: str) -> str:
     try:
-        return llm(client, [{"role": "system", "content": prompt},
-                            {"role": "user", "content": notes_block(notes)}])
+        return llm(
+            client,
+            [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": notes_block(notes)},
+            ],
+        )
     except Exception as exc:  # model down: fall back to the raw notes
         log.warning("Summarizing failed, sending raw notes: %s", redact(exc))
         return notes_block(notes)
@@ -236,7 +243,9 @@ class NoteWatcher:
             return
         relevant = relevant[-MAX_NOTES_PER_DIGEST:]
         digest = summarize_notes(client, relevant, NEW_NOTES_PROMPT)
-        header = f"New in shared context ({len(relevant)} note{'s' if len(relevant) != 1 else ''}):\n\n"
+        header = (
+            f"New in shared context ({len(relevant)} note{'s' if len(relevant) != 1 else ''}):\n\n"
+        )
         for user_id in ALLOWED_IDS:
             try:
                 send(client, user_id, header + digest)
@@ -254,7 +263,9 @@ class NoteWatcher:
 
 def memora_check(response: httpx.Response, action: str) -> dict | list:
     if response.status_code >= 400:
-        raise RuntimeError(f"Memora {action} returned {response.status_code}: {response.text[:300]}")
+        raise RuntimeError(
+            f"Memora {action} returned {response.status_code}: {response.text[:300]}"
+        )
     return response.json()
 
 
@@ -263,8 +274,11 @@ def as_events(payload) -> list[dict]:
     items = payload
     if isinstance(payload, dict):
         items = next(
-            (payload[k] for k in ("result", "results", "events", "items", "matches")
-             if isinstance(payload.get(k), list)),
+            (
+                payload[k]
+                for k in ("result", "results", "events", "items", "matches")
+                if isinstance(payload.get(k), list)
+            ),
             [],
         )
     if not isinstance(items, list):
@@ -276,17 +290,25 @@ def chat_tag(chat_id: int) -> str:
     return f"tg-chat-{chat_id}"
 
 
-def store_message(client: httpx.Client, chat_id: int, message_id: int, role: str, text: str) -> None:
+def store_message(
+    client: httpx.Client, chat_id: int, message_id: int, role: str, text: str
+) -> None:
     body = {
         "content": text[:100000],
         "context_tag": "private",  # texts stay visible only to this bot's identity
         "tags": ["telegram", chat_tag(chat_id), f"role-{role}"],
         "idempotency_key": f"tg-{chat_id}-{message_id}-{role}",
         "sources": [
-            {"kind": "conversation", "reference": f"telegram:{chat_id}:{message_id}", "label": "Telegram"}
+            {
+                "kind": "conversation",
+                "reference": f"telegram:{chat_id}:{message_id}",
+                "label": "Telegram",
+            }
         ],
     }
-    memora_check(client.post(f"{MEMORA_URL}/memory/store", json=body, headers=MEMORA_HEADERS), "store")
+    memora_check(
+        client.post(f"{MEMORA_URL}/memory/store", json=body, headers=MEMORA_HEADERS), "store"
+    )
 
 
 def chat_history(client: httpx.Client, chat_id: int) -> list[dict]:
@@ -321,7 +343,9 @@ def chat_reply(client: httpx.Client, chat_id: int, message_id: int, text: str) -
     if notes:
         system += "\n\nShared team notes:\n" + notes_block(notes)
     store_message(client, chat_id, message_id, "user", text)
-    reply = llm(client, [{"role": "system", "content": system}, *history, {"role": "user", "content": text}])
+    reply = llm(
+        client, [{"role": "system", "content": system}, *history, {"role": "user", "content": text}]
+    )
     sent = send(client, chat_id, reply)
     store_message(client, chat_id, sent["message_id"], "bot", reply)
     log.info("Replied in chat %s (%d history, %d notes)", chat_id, len(history), len(notes))
@@ -358,7 +382,11 @@ def handle(client: httpx.Client, update: dict) -> None:
         if not notes:
             send(client, chat_id, "The shared context is empty so far.")
         else:
-            send(client, chat_id, "Shared context summary:\n\n" + summarize_notes(client, notes, FULL_SUMMARY_PROMPT))
+            send(
+                client,
+                chat_id,
+                "Shared context summary:\n\n" + summarize_notes(client, notes, FULL_SUMMARY_PROMPT),
+            )
     else:
         tg(client, "sendChatAction", chat_id=chat_id, action="typing")
         chat_reply(client, chat_id, message["message_id"], text)
@@ -411,8 +439,12 @@ def main() -> None:
                 # Long poll: Telegram holds the request until a message arrives or the wait ends.
                 wait = int(max(1, min(30, next_check - time.monotonic())))
                 updates = tg(
-                    client, "getUpdates", http_timeout=wait + 10,
-                    offset=offset, timeout=wait, allowed_updates=["message"],
+                    client,
+                    "getUpdates",
+                    http_timeout=wait + 10,
+                    offset=offset,
+                    timeout=wait,
+                    allowed_updates=["message"],
                 )
             except Exception as exc:
                 log.warning("Polling Telegram failed: %s (retrying in 5s)", redact(exc))
@@ -423,7 +455,9 @@ def main() -> None:
                 try:
                     handle(client, update)
                 except Exception as exc:
-                    log.error("Failed to handle update %s: %s", update.get("update_id"), redact(exc))
+                    log.error(
+                        "Failed to handle update %s: %s", update.get("update_id"), redact(exc)
+                    )
 
 
 if __name__ == "__main__":
