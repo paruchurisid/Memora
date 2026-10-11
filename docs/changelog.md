@@ -2,6 +2,14 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-10-10 — iMessage agent pilot
+
+- Added a Blooio v4 webhook and durable reply worker using the configured chat model.
+- Added private per-chat history, sender allowlisting, signed webhook verification,
+  duplicate suppression, and bounded retries with stable outbound idempotency keys.
+- Added setup and operational guidance. Live use requires a provisioned number,
+  provider credentials, and an HTTPS webhook; group chats and media are unsupported.
+
 ## 2026-09-09 — Engineering documentation platform
 
 - Added a separately deployable, searchable handbook with architecture, code map, integration references, operations, and a 20-item prioritized backlog.

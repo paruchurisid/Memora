@@ -1,3 +1,4 @@
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +15,7 @@ from . import __version__
 from .auth import MemoryError
 from .benchmarks import Benchmarks
 from .console import ConsoleBridge, ToolCall
+from .imessage import IMessageBridge, verify_signature
 from .models import (
     AccessInput,
     AgentCreate,
@@ -44,11 +46,16 @@ from .storage import StorageError
 
 def create_app(service, public_url="http://127.0.0.1:8000"):
     remote, mcp_app = remote_app(service, public_url)
+    imessage = IMessageBridge(service.storage.directory)
 
     @asynccontextmanager
     async def lifespan(app):
         async with remote.session_manager.run():
-            yield
+            imessage.start()
+            try:
+                yield
+            finally:
+                await asyncio.to_thread(imessage.close)
 
     app = FastAPI(
         title="Memora",
@@ -63,6 +70,7 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     benchmarks = Benchmarks(service)
     shared_context = SharedContext(service.storage.directory / "shared_context.json")
     app.state.shared_context = shared_context
+    app.state.imessage = imessage
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -143,6 +151,27 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     def reader(user_id: str | None = None, user=Depends(identity)):
         service.identities.bind(user, user_id)
         return user
+
+    @app.post("/integrations/imessage/webhook", status_code=202)
+    async def imessage_webhook(request: Request):
+        if not imessage.enabled:
+            raise MemoryError("iMessage is not configured", 503)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > 65536:
+                raise MemoryError("Webhook body too large", 413)
+        if not verify_signature(bytes(body), request.headers.get("x-blooio-signature", ""),
+                                imessage.secret):
+            raise MemoryError("Invalid webhook signature", 401)
+        try:
+            event = json.loads(body)
+            status = await asyncio.to_thread(imessage.accept, event)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise MemoryError("Invalid webhook payload", 422) from exc
+        except RuntimeError as exc:
+            raise MemoryError("Message queue unavailable", 503) from exc
+        return {"status": status}
 
     @app.get("/")
     def dashboard():

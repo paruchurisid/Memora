@@ -238,3 +238,10 @@ Tests cover ACLs, spoofing, teams, revocation, traces, idempotency, historical/p
 ## Two-week delivery follow-through
 
 The requested MVP is implemented here. For rollout: use days 1–3 to connect the target agents and add real labeled memories, days 4–6 to exercise human arbitration and access reviews, days 7–8 to test backups and expected workspace size, and days 9–10 for acceptance fixes and handoff. The remaining days provide integration buffer. Expand the fixture before treating the demonstrated recall as a production quality target.
+
+## iMessage agent
+
+Text a dedicated Blooio number to chat with Memora from Apple Messages. The optional
+bridge includes signed webhooks, a durable reply queue, private conversation history,
+and sender allowlisting. See [iMessage setup](docs/imessage.md) for provisioning,
+HTTPS routing, environment variables, and pilot limitations.

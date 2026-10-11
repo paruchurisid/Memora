@@ -66,6 +66,7 @@ nav:
       - HTTP API: generated/http.md
       - Data schemas: generated/schemas.md
       - Connecting agents: agents.md
+      - iMessage agent: imessage.md
   - Operate and maintain:
       - Runbook: operations.md
       - Neon storage: neon.md
