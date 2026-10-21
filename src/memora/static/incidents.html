@@ -115,15 +115,19 @@
                   <span class="eyebrow">SHARED TICKET AI</span>
                   <h3 id="ticket-ai-title">AI conversation</h3>
                 </div>
-                <span id="chat-state" class="badge">Ticket context</span>
+                <div class="ticket-ai-actions">
+                  <button id="catch-up" class="quiet-button" type="button">
+                    Catch me up</button
+                  ><span id="chat-state" class="badge">Ticket context</span>
+                </div>
               </div>
               <p class="chat-sharing-note">
                 Everyone on this ticket can see this conversation and continue
                 it.
               </p>
               <p class="chat-context-note">
-                Uses this incident's updates, evidence, hypotheses, and prior
-                conversation.
+                Uses this ticket's updates, evidence, hypotheses, prior
+                conversation, and reviewed related-ticket summaries.
               </p>
               <div
                 id="ticket-chat"
@@ -221,6 +225,36 @@
             class="investigation-sidebar"
             aria-label="Investigation details"
           >
+            <section
+              class="panel related-panel"
+              aria-labelledby="related-title"
+            >
+              <div class="section-heading">
+                <div>
+                  <span class="eyebrow">TEAM EXPERIENCE</span>
+                  <h3 id="related-title">Similar tickets</h3>
+                </div>
+                <span id="related-status" class="badge">Not checked</span>
+              </div>
+              <p class="related-intro">
+                Previous fixes and active investigations worth checking against
+                this incident.
+              </p>
+              <div
+                id="related-notice"
+                class="related-notice"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <div id="related-list"></div>
+              <button id="check-related" class="quiet-button" type="button">
+                Check related tickets
+              </button>
+              <p class="related-note">
+                Matches are suggestions. Verify current conditions before
+                reusing a fix.
+              </p>
+            </section>
             <section class="panel brief-panel">
               <span class="eyebrow">CURRENT BRIEF</span>
               <h3>Where things stand</h3>

@@ -2,6 +2,14 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## Catch-up and related tickets (2026-10-21)
+
+- Added a shared Catch me up action with canonical handoff sections, cited context, and preservation of unsent custom questions.
+- Added automatic AI review of a local shortlist of related open/resolved incidents on ticket creation, plus manual rechecks. Prior fixes and open investigations remain historical evidence until verified for the current incident.
+- Persisted check leases/source snapshots protect concurrent work. Reads flag reopened or changed source tickets while retaining earlier fixes. Offline or invalid AI review produces explicitly unreviewed suggestions rather than a false completed review.
+- Added `incident.catch_up` and `incident.related` MCP tools; ticket chat may use reviewed related summaries, with referenced IDs recorded in each exchange. Other incidents' raw chats and all private workspace history remain excluded.
+- Verification: **226 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 41 frontend tests passed**. Changed-file Ruff/format checks, frontend syntax/formatting checks, and strict docs build/artifact checks passed. A disposable real-Ollama API check automatically matched an earlier resolved ticket as a possible regression and saved a 1,762-character shared catch-up with a related-ticket context reference, without changing incident status or timeline version.
+
 ## Shared ticket AI (2026-10-08)
 
 - Added a shared AI conversation above each incident's timeline. Prompts and completed replies persist with author identity, timestamps, model name, and references to context supplied to the model.
@@ -72,7 +80,7 @@ Reviewed branch snapshots can be published through `memory.publish` by a workspa
 
 ## Working surface
 
-The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 27 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
+The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 29 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
 
 ## Remaining limitations
 

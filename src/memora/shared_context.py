@@ -402,31 +402,34 @@ class SharedContext:
             self._save_locked()
         yield {"type": "done", "state": self.snapshot(user_id), "reply": answer}
 
-    def completion_stream(self, messages, num_predict=512):
+    def completion_stream(self, messages, num_predict=512, response_format=None):
         """Generate text using the configured model without reading or changing chat state."""
         if not self.live:
             raise RuntimeError("No AI model is configured")
         if self.provider != "ollama":
-            answer = self._llm(messages, self.model, max_tokens=num_predict)
+            answer = self._llm(
+                messages, self.model, max_tokens=num_predict, response_format=response_format
+            )
             if not answer:
                 raise RuntimeError("The AI model returned an empty response")
             yield answer
             return
 
         base = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
-        body = json.dumps(
-            {
-                "model": self.model,
-                "messages": messages,
-                "stream": True,
-                "keep_alive": self.keep_alive,
-                "options": {
-                    "num_predict": num_predict,
-                    "num_ctx": self.num_ctx,
-                    "temperature": 0.35,
-                },
-            }
-        ).encode()
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "stream": True,
+            "keep_alive": self.keep_alive,
+            "options": {
+                "num_predict": num_predict,
+                "num_ctx": self.num_ctx,
+                "temperature": 0 if response_format is not None else 0.35,
+            },
+        }
+        if response_format is not None:
+            payload["format"] = response_format
+        body = json.dumps(payload).encode()
         request = urllib.request.Request(
             f"{base}/api/chat", data=body, headers={"Content-Type": "application/json"}
         )
@@ -494,12 +497,17 @@ class SharedContext:
             self.state["revision"] += 1
             self._save_locked()
 
-    def _llm(self, messages, model, max_tokens=None):
+    def _llm(self, messages, model, max_tokens=None, response_format=None):
         if not self.live:
             return ""
         payload = {"model": model, "messages": messages}
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        if response_format is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "incident_review", "schema": response_format},
+            }
         body = json.dumps(payload).encode()
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",

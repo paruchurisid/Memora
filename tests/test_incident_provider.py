@@ -87,3 +87,32 @@ def test_unconfigured_model_cannot_produce_a_demo_reply(provider, monkeypatch):
     )
     with pytest.raises(RuntimeError, match="No AI model"):
         list(provider.completion_stream([{"role": "user", "content": "Ticket question"}]))
+
+
+def test_structured_review_sends_native_schema_and_uses_deterministic_temperature(
+    provider, monkeypatch
+):
+    provider.provider = "ollama"
+    schema = {
+        "type": "object",
+        "properties": {"matches": {"type": "array"}},
+        "required": ["matches"],
+    }
+    captured = []
+
+    def response(request, timeout):
+        captured.append(json.loads(request.data))
+        return io.BytesIO(b'{"message":{"content":"{\\"matches\\":[]}"},"done":true}\n')
+
+    monkeypatch.setattr(urllib.request, "urlopen", response)
+    result = list(
+        provider.completion_stream(
+            [{"role": "user", "content": "Compare ticket evidence"}],
+            num_predict=1024,
+            response_format=schema,
+        )
+    )
+    assert json.loads("".join(result)) == {"matches": []}
+    assert captured[0]["format"] == schema
+    assert captured[0]["options"]["temperature"] == 0
+    assert captured[0]["options"]["num_predict"] == 1024

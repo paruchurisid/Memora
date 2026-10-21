@@ -3,6 +3,7 @@
 import json
 import os
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -92,6 +93,7 @@ class HypothesisReview(StrictModel):
 class IncidentChatInput(StrictModel):
     prompt: str = Field(min_length=1, max_length=4000)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=80)
+    purpose: Literal["conversation", "catch_up"] = "conversation"
 
 
 class _Author(StrictModel):
@@ -117,6 +119,8 @@ class ChatTurn(StrictModel):
     context_version: int = Field(ge=1, strict=True)
     context_update_ids: list[UpdateId]
     context_turn_ids: list[UpdateId] = Field(default_factory=list)
+    context_related_ids: list[UpdateId] = Field(default_factory=list)
+    purpose: Literal["conversation", "catch_up"] = "conversation"
     model: str = Field(min_length=1, max_length=160)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=80)
 
@@ -145,6 +149,117 @@ class ChatTurn(StrictModel):
                 raise ValueError("Incomplete assistant reply")
         elif self.response or not self.error or self.completed_at is None:
             raise ValueError("Invalid failed reply")
+        return self
+
+
+class RelatedMatch(StrictModel):
+    incident_id: UpdateId
+    title: str = Field(min_length=1, max_length=160)
+    status: Status
+    affected_service: str = Field(min_length=1, max_length=120)
+    root_cause: str | None = Field(default=None, max_length=4000)
+    resolution: str | None = Field(default=None, max_length=4000)
+    source_version: int = Field(ge=1, strict=True)
+    source_updated_at: str
+    reason: str = Field(min_length=1, max_length=2000)
+    assessment: Literal[
+        "reusable_fix", "possible_regression", "related_investigation", "uncertain", "unreviewed"
+    ]
+    recommended_checks: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        default_factory=list, max_length=5
+    )
+    source_update_ids: list[UpdateId] = Field(default_factory=list)
+    source_changed: bool = False
+    current_status: Status | None = None
+
+    @field_validator("source_updated_at")
+    @classmethod
+    def utc_timestamp(cls, value):
+        return ChatTurn.utc_timestamp(value)
+
+    @field_validator("source_update_ids")
+    @classmethod
+    def unique_sources(cls, value):
+        return IncidentUpdate.unique_sources(value)
+
+
+class RelatedCheck(StrictModel):
+    status: Literal["not_checked", "pending", "complete", "failed"] = "not_checked"
+    run_id: UpdateId | None = None
+    source_version: int | None = Field(default=None, ge=1, strict=True)
+    requested_at: str | None = None
+    completed_at: str | None = None
+    expires_at: str | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=160)
+    error: str | None = Field(default=None, min_length=1, max_length=2000)
+    candidate_versions: dict[UpdateId, Annotated[int, Field(ge=1, strict=True)]] = Field(
+        default_factory=dict
+    )
+    candidate_update_ids: dict[UpdateId, list[UpdateId]] = Field(default_factory=dict)
+    matches: list[RelatedMatch] = Field(default_factory=list, max_length=5)
+
+    @field_validator("requested_at", "completed_at", "expires_at")
+    @classmethod
+    def utc_timestamp(cls, value):
+        return ChatTurn.utc_timestamp(value)
+
+    @model_validator(mode="after")
+    def consistent_check(self):
+        if self.status == "not_checked":
+            if (
+                any(
+                    getattr(self, key) is not None
+                    for key in (
+                        "run_id",
+                        "source_version",
+                        "requested_at",
+                        "completed_at",
+                        "expires_at",
+                        "model",
+                        "error",
+                    )
+                )
+                or self.candidate_versions
+                or self.candidate_update_ids
+                or self.matches
+            ):
+                raise ValueError("Invalid unchecked related-ticket state")
+            return self
+        if any(
+            getattr(self, key) is None
+            for key in ("run_id", "source_version", "requested_at", "expires_at", "model")
+        ):
+            raise ValueError("Incomplete related-ticket check")
+        if datetime.fromisoformat(self.expires_at) <= datetime.fromisoformat(self.requested_at):
+            raise ValueError("Invalid related-ticket lease")
+        if set(self.candidate_versions) != set(self.candidate_update_ids):
+            raise ValueError("Invalid captured related-ticket sources")
+        for ids in self.candidate_update_ids.values():
+            if len(ids) != len(set(ids)):
+                raise ValueError("Duplicate captured related-ticket sources")
+        match_ids = set()
+        for match in self.matches:
+            if (
+                match.incident_id in match_ids
+                or match.source_version != self.candidate_versions.get(match.incident_id)
+            ):
+                raise ValueError("Invalid related-ticket match")
+            if not set(match.source_update_ids).issubset(
+                self.candidate_update_ids[match.incident_id]
+            ):
+                raise ValueError("Invalid related-ticket citations")
+            if self.status == "failed" and match.assessment != "unreviewed":
+                raise ValueError("Failed related checks must label fallback matches unreviewed")
+            match_ids.add(match.incident_id)
+        if self.status == "pending":
+            if self.completed_at is not None or self.error is not None or self.matches:
+                raise ValueError("Invalid pending related-ticket check")
+        elif self.completed_at is None or (self.status == "failed") != bool(self.error):
+            raise ValueError("Invalid finished related-ticket check")
+        if self.completed_at is not None and datetime.fromisoformat(
+            self.completed_at
+        ) < datetime.fromisoformat(self.requested_at):
+            raise ValueError("Related-ticket check completed before requested")
         return self
 
 
@@ -204,6 +319,7 @@ class _Incident(StrictModel):
     version: int = Field(ge=1, strict=True)
     updates: list[_Update] = Field(min_length=1)
     chat: list[ChatTurn] = Field(default_factory=list)
+    related: RelatedCheck = Field(default_factory=RelatedCheck)
 
     @model_validator(mode="after")
     def consistent_history(self):
@@ -251,6 +367,8 @@ class _Incident(StrictModel):
                 set(turn.context_turn_ids).issubset(completed_ids)
             ):
                 raise ValueError("Invalid chat conversation references")
+            if len(turn.context_related_ids) != len(set(turn.context_related_ids)):
+                raise ValueError("Duplicate chat related-ticket references")
             if turn.idempotency_key is not None:
                 request_key = (turn.author.kind, turn.author.id, turn.idempotency_key)
                 if request_key in request_keys:
@@ -263,6 +381,10 @@ class _Incident(StrictModel):
                 pending += 1
         if pending > 1:
             raise ValueError("Multiple pending assistant replies")
+        if self.related.source_version is not None and self.related.source_version > self.version:
+            raise ValueError("Invalid related-ticket incident version")
+        if self.id in self.related.candidate_versions:
+            raise ValueError("An incident cannot match itself")
         return self
 
 
@@ -274,6 +396,22 @@ class _Document(StrictModel):
     def matching_ids(self):
         if any(key != incident.id for key, incident in self.incidents.items()):
             raise ValueError("Invalid incident identifiers")
+        for incident in self.incidents.values():
+            for candidate_id, version in incident.related.candidate_versions.items():
+                candidate = self.incidents.get(candidate_id)
+                if candidate is None:
+                    continue  # Keep historical snapshots if their source was removed.
+                if version > candidate.version:
+                    raise ValueError("Invalid related-ticket candidate reference")
+                captured_ids = incident.related.candidate_update_ids[candidate_id]
+                if captured_ids != [update.id for update in candidate.updates[:version]]:
+                    raise ValueError("Invalid related-ticket candidate timeline")
+            for turn in incident.chat:
+                valid_related = set(self.incidents) | set(incident.related.candidate_versions)
+                if incident.id in turn.context_related_ids or not set(
+                    turn.context_related_ids
+                ).issubset(valid_related):
+                    raise ValueError("Invalid chat related-ticket references")
         return self
 
 
@@ -370,10 +508,24 @@ class IncidentStore:
         incident["updated_at"] = timestamp
         return update
 
+    @staticmethod
+    def _decorate_related(incident, state):
+        result = deepcopy(incident)
+        for match in result["related"]["matches"]:
+            candidate = state["incidents"].get(match["incident_id"])
+            match["source_changed"] = (
+                candidate is None or candidate["version"] != match["source_version"]
+            )
+            match["current_status"] = candidate["status"] if candidate is not None else None
+        return result
+
     def list(self):
         with self._transaction() as state:
             incidents = sorted(
-                state["incidents"].values(),
+                [
+                    self._decorate_related(incident, state)
+                    for incident in state["incidents"].values()
+                ],
                 key=lambda incident: incident["updated_at"],
                 reverse=True,
             )
@@ -381,8 +533,8 @@ class IncidentStore:
 
     def get(self, incident_id):
         with self._transaction() as state:
-            incident = self._find(state, incident_id)
-        return incident
+            incident = self._decorate_related(self._find(state, incident_id), state)
+        return self._decorate_related(incident, state)
 
     def create(self, actor, payload: IncidentCreate):
         author = self._actor(actor)
@@ -399,6 +551,7 @@ class IncidentStore:
             "resolved_at": None,
             "version": 1,
             "chat": [],
+            "related": RelatedCheck().model_dump(),
             "updates": [
                 _Update(
                     id="upd_" + uuid4().hex,
@@ -411,7 +564,7 @@ class IncidentStore:
         }
         with self._transaction(write=True) as state:
             state["incidents"][incident["id"]] = incident
-        return incident
+        return self._decorate_related(incident, state)
 
     def add_update(self, actor, incident_id, payload: IncidentUpdate):
         author = self._actor(actor)
@@ -425,7 +578,7 @@ class IncidentStore:
             if payload.kind == "summary" and not payload.source_update_ids:
                 raise MemoryError("Summaries must cite incident updates", 400)
             self._append(incident, author, **payload.model_dump())
-        return incident
+        return self._decorate_related(incident, state)
 
     def change(self, actor, incident_id, payload: IncidentChange):
         author = self._actor(actor, human_only=True)
@@ -472,7 +625,7 @@ class IncidentStore:
                     "Changed incident " + ", ".join(key.replace("_", " ") for key in actual) + "."
                 )
             self._append(incident, author, kind, content, details={"changes": actual})
-        return incident
+        return self._decorate_related(incident, state)
 
     def review(self, actor, incident_id, update_id, payload: HypothesisReview):
         author = self._actor(actor, human_only=True)
@@ -503,7 +656,7 @@ class IncidentStore:
                 source_update_ids=[update_id],
                 details={"hypothesis_id": update_id, **review},
             )
-        return incident
+        return self._decorate_related(incident, state)
 
     @staticmethod
     def _fail_chat(incident, turn, message, timestamp):
@@ -542,12 +695,16 @@ class IncidentStore:
                 None,
             )
             if replay is not None:
-                if replay["prompt"] != payload.prompt:
-                    conflict = "This request key was already used for a different prompt"
+                if replay["prompt"] != payload.prompt or replay["purpose"] != payload.purpose:
+                    conflict = "This request key was already used for a different prompt or purpose"
                 elif replay["status"] == "pending":
                     conflict = "An assistant reply is already in progress"
                 else:
-                    result = {"incident": incident, "turn": replay, "replay": True}
+                    result = {
+                        "incident": self._decorate_related(incident, state),
+                        "turn": replay,
+                        "replay": True,
+                    }
             elif any(turn["status"] == "pending" for turn in incident["chat"]):
                 conflict = "An assistant reply is already in progress"
             else:
@@ -563,12 +720,20 @@ class IncidentStore:
                     context_turn_ids=[
                         turn["id"] for turn in incident["chat"] if turn["status"] == "complete"
                     ],
+                    context_related_ids=[
+                        match["incident_id"] for match in incident["related"]["matches"]
+                    ],
+                    purpose=payload.purpose,
                     model=model,
                     idempotency_key=payload.idempotency_key,
                 ).model_dump()
                 incident["chat"].append(turn)
                 incident["updated_at"] = timestamp
-                result = {"incident": incident, "turn": turn, "replay": False}
+                result = {
+                    "incident": self._decorate_related(incident, state),
+                    "turn": turn,
+                    "replay": False,
+                }
         # Expired replies are committed even when the request itself conflicts.
         if conflict is not None:
             raise MemoryError(conflict, 409)
@@ -617,10 +782,16 @@ class IncidentStore:
                 incident["updated_at"] = timestamp
         if expired:
             raise MemoryError("The assistant reply lease expired; retry the prompt", 409)
-        return incident
+        return self._decorate_related(incident, state)
 
-    def refine_chat_context(self, incident_id, turn_id, context_update_ids, context_turn_ids):
-        for values in (context_update_ids, context_turn_ids):
+    def refine_chat_context(
+        self, incident_id, turn_id, context_update_ids, context_turn_ids, context_related_ids=None
+    ):
+        for values in (
+            context_update_ids,
+            context_turn_ids,
+            *([context_related_ids] if context_related_ids is not None else []),
+        ):
             if (
                 not isinstance(values, list)
                 or any(not isinstance(value, str) for value in values)
@@ -644,13 +815,138 @@ class IncidentStore:
                     now.isoformat(),
                 )
                 expired = True
-            elif not set(context_update_ids).issubset(turn["context_update_ids"]) or not (
-                set(context_turn_ids).issubset(turn["context_turn_ids"])
+            elif (
+                not set(context_update_ids).issubset(turn["context_update_ids"])
+                or not (set(context_turn_ids).issubset(turn["context_turn_ids"]))
+                or (
+                    context_related_ids is not None
+                    and not set(context_related_ids).issubset(turn["context_related_ids"])
+                )
             ):
                 raise MemoryError("Chat context must reference the captured incident snapshot", 400)
             else:
                 turn["context_update_ids"] = list(context_update_ids)
                 turn["context_turn_ids"] = list(context_turn_ids)
+                if context_related_ids is not None:
+                    turn["context_related_ids"] = list(context_related_ids)
         if expired:
             raise MemoryError("The assistant reply lease expired; retry the prompt", 409)
-        return incident
+        return self._decorate_related(incident, state)
+
+    @staticmethod
+    def _safe_related_error(error):
+        if not isinstance(error, str):
+            raise MemoryError("Provide a safe related-ticket error message", 400)
+        return (
+            "".join(
+                character
+                for character in error
+                if character in "\n\t" or (ord(character) >= 32 and ord(character) != 127)
+            )
+            .strip()[:2000]
+            .rstrip()
+            or "Related-ticket analysis could not complete. Please try again."
+        )
+
+    @staticmethod
+    def _fail_related(incident, message, timestamp):
+        incident["related"].update(
+            status="failed", completed_at=timestamp, error=message, matches=[]
+        )
+        incident["updated_at"] = timestamp
+
+    def begin_related(self, actor, incident_id, candidate_ids, model):
+        self._actor(actor)
+        if (
+            not isinstance(candidate_ids, list)
+            or any(not isinstance(value, str) for value in candidate_ids)
+            or len(candidate_ids) != len(set(candidate_ids))
+        ):
+            raise MemoryError("Related candidate IDs must be a unique list of strings", 400)
+        now = utcnow()
+        timestamp = now.isoformat()
+        with self._transaction(write=True) as state:
+            incident = self._find(state, incident_id)
+            related = incident["related"]
+            if (
+                related["status"] == "pending"
+                and datetime.fromisoformat(related["expires_at"]) > now
+            ):
+                raise MemoryError("Related-ticket analysis is already in progress", 409)
+            candidates = [
+                self._find(state, candidate_id)
+                for candidate_id in candidate_ids
+                if candidate_id != incident_id
+            ]
+            related = RelatedCheck(
+                status="pending",
+                run_id="related_" + uuid4().hex,
+                source_version=incident["version"],
+                requested_at=timestamp,
+                expires_at=(now + timedelta(seconds=300)).isoformat(),
+                model=model,
+                candidate_versions={
+                    candidate["id"]: candidate["version"] for candidate in candidates
+                },
+                candidate_update_ids={
+                    candidate["id"]: [update["id"] for update in candidate["updates"]]
+                    for candidate in candidates
+                },
+            ).model_dump()
+            incident["related"] = related
+            incident["updated_at"] = timestamp
+        return {
+            "incident": self._decorate_related(incident, state),
+            "run_id": related["run_id"],
+            "candidates": candidates,
+        }
+
+    def finish_related(self, incident_id, run_id, matches, error=None):
+        if not isinstance(matches, list) or len(matches) > 5:
+            raise MemoryError("Provide at most five related-ticket matches", 400)
+        try:
+            matches = [RelatedMatch.model_validate(match).model_dump() for match in matches]
+        except ValueError as exc:
+            raise MemoryError("Invalid related-ticket match fields", 400) from exc
+        if error is not None:
+            error = self._safe_related_error(error)
+        now = utcnow()
+        timestamp = now.isoformat()
+        expired = False
+        with self._transaction(write=True) as state:
+            incident = self._find(state, incident_id)
+            related = incident["related"]
+            if related["status"] != "pending" or related["run_id"] != run_id:
+                raise MemoryError("This related-ticket analysis is no longer pending", 409)
+            if datetime.fromisoformat(related["expires_at"]) <= now:
+                self._fail_related(
+                    incident, "Related-ticket analysis timed out. Please try again.", timestamp
+                )
+                expired = True
+            else:
+                seen = set()
+                for match in matches:
+                    candidate_id = match["incident_id"]
+                    if candidate_id in seen or match["source_version"] != related[
+                        "candidate_versions"
+                    ].get(candidate_id):
+                        raise MemoryError("Matches must reference captured candidate versions", 400)
+                    if not set(match["source_update_ids"]).issubset(
+                        related["candidate_update_ids"][candidate_id]
+                    ):
+                        raise MemoryError(
+                            "Match citations must reference captured candidate updates", 400
+                        )
+                    if error is not None and match["assessment"] != "unreviewed":
+                        raise MemoryError("Fallback matches must be marked unreviewed", 400)
+                    seen.add(candidate_id)
+                related.update(
+                    status="failed" if error is not None else "complete",
+                    completed_at=timestamp,
+                    error=error,
+                    matches=matches,
+                )
+                incident["updated_at"] = timestamp
+        if expired:
+            raise MemoryError("The related-ticket analysis lease expired; retry the check", 409)
+        return self._decorate_related(incident, state)

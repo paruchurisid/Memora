@@ -21,6 +21,10 @@
   };
   let state = { incidents: [], actor: null };
   let selectedId = null;
+  const requestedIncidentId = new URLSearchParams(window.location.search).get(
+    "incident",
+  );
+  let initialSelectionPending = true;
   let filter = "active";
   let loaded = false;
   let loading = false;
@@ -41,6 +45,7 @@
   const chatAttempts = new Map();
   const chatErrors = new Map();
   let chatSignature = "";
+  let relatedSignature = "";
   const syncFailure =
     "Could not refresh incidents. Your drafts are kept; check your connection or use Refresh.";
   const selected = () =>
@@ -318,11 +323,50 @@
       if (focusedId === incident.id) button.focus({ preventScroll: true });
     }
   }
-  function selectIncident(id) {
-    if (actionLocked() || selectedId === id) return;
-    captureDraft();
+  function incidentURL(id, hash = "") {
+    return "/incidents?incident=" + encodeURIComponent(String(id)) + hash;
+  }
+  function ticketLink(id, label, className = "") {
+    const link = element("a", className, label);
+    link.href = incidentURL(id);
+    link.dataset.incidentLink = id;
+    return link;
+  }
+  function selectIncident(
+    id,
+    { updateHistory = true, reveal = false, hash = "" } = {},
+  ) {
+    if (
+      actionLocked() ||
+      !state.incidents.some((incident) => incident.id === id)
+    )
+      return;
+    if (selectedId !== id) captureDraft();
     selectedId = id;
+    if (reveal) {
+      filter = "all";
+      $("#incident-search").value = "";
+      for (const button of document.querySelectorAll("[data-filter]"))
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.filter === filter),
+        );
+    }
+    if (
+      updateHistory &&
+      window.location.pathname +
+        window.location.search +
+        window.location.hash !==
+        incidentURL(id, hash)
+    )
+      window.history.pushState({}, "", incidentURL(id, hash));
     render();
+    if (reveal && !hash)
+      $("#detail-title").scrollIntoView?.({ block: "start" });
+    if (hash)
+      document
+        .getElementById(decodeURIComponent(hash.slice(1)))
+        ?.scrollIntoView?.({ block: "nearest" });
   }
   function renderTimeline(incident) {
     const timeline = $("#timeline");
@@ -523,6 +567,261 @@
       }
     }
   }
+  function activeRelatedPending(incident) {
+    const related = incident?.related;
+    if (related?.status !== "pending") return false;
+    if (!related.expires_at) return true;
+    const deadline = new Date(related.expires_at).getTime();
+    return !Number.isFinite(deadline) || deadline > Date.now();
+  }
+  function renderRelated(incident) {
+    const related = incident.related || { status: "not_checked", matches: [] };
+    const pending = activeRelatedPending(incident);
+    const expired = related.status === "pending" && !pending;
+    const matches = Array.isArray(related.matches) ? related.matches : [];
+    const sources = matches.map((match) => {
+      const source = state.incidents.find(
+        (ticket) => ticket.id === match.incident_id,
+      );
+      return source
+        ? [source.id, source.version, source.status, source.updated_at]
+        : null;
+    });
+    const signature = JSON.stringify([
+      incident.id,
+      incident.version,
+      related,
+      pending,
+      sources,
+    ]);
+    $("#check-related").textContent = pending
+      ? "Checking…"
+      : related.status === "not_checked"
+        ? "Check related tickets"
+        : "Check again";
+    const statusLabels = {
+      not_checked: "Not checked",
+      pending: "Checking…",
+      complete: "Checked",
+      failed: "Needs review",
+    };
+    $("#related-status").textContent = expired
+      ? "Timed out"
+      : statusLabels[related.status] || "Not checked";
+    if (signature === relatedSignature) return;
+    relatedSignature = signature;
+    const notice = $("#related-notice");
+    notice.replaceChildren();
+    if (pending)
+      notice.append(
+        element(
+          "p",
+          "",
+          "Looking for related tickets and reviewing their relevance. Results will update automatically.",
+        ),
+      );
+    if (expired)
+      notice.append(
+        element(
+          "p",
+          "related-warning",
+          "The previous check did not finish before its deadline. Check again to start a new review." +
+            (matches.length
+              ? " Existing suggestions are from the earlier check; verify them before use."
+              : ""),
+        ),
+      );
+    if (related.status === "failed")
+      notice.append(
+        element(
+          "p",
+          "related-warning",
+          "AI review could not finish" +
+            (related.error ? ": " + related.error : ".") +
+            (matches.length
+              ? " These candidates still need AI review."
+              : " Try checking again when the assistant is available."),
+        ),
+      );
+    if (
+      related.source_version != null &&
+      related.source_version !== incident.version
+    )
+      notice.append(
+        element(
+          "p",
+          "related-warning",
+          "This ticket changed since the check. Check again before relying on these suggestions.",
+        ),
+      );
+    const list = $("#related-list");
+    list.replaceChildren();
+    if (!matches.length) {
+      if (related.status === "complete")
+        list.append(
+          element(
+            "p",
+            "related-empty",
+            "No similar tickets found in this check.",
+          ),
+        );
+      else if (related.status === "not_checked")
+        list.append(
+          element(
+            "p",
+            "related-empty",
+            "New tickets are checked automatically. You can also check this ticket now.",
+          ),
+        );
+      return;
+    }
+    const assessments = {
+      reusable_fix: "Potential fix to verify",
+      possible_regression: "Possible recurrence",
+      related_investigation: "Related investigation",
+      uncertain: "Uncertain match",
+      unreviewed: "Needs AI review",
+    };
+    for (const match of matches) {
+      if (!match.incident_id || match.incident_id === incident.id) continue;
+      const source = state.incidents.find(
+        (ticket) => ticket.id === match.incident_id,
+      );
+      const currentStatus =
+        source?.status || match.current_status || match.status;
+      const changed =
+        !!match.source_changed ||
+        !!(
+          source &&
+          match.source_version != null &&
+          source.version !== match.source_version
+        ) ||
+        currentStatus !== match.status;
+      const assessment =
+        related.status === "failed"
+          ? "unreviewed"
+          : match.assessment || "unreviewed";
+      const card = element("article", "related-card");
+      const labels = element("div", "card-badges");
+      labels.append(
+        badge(statuses[currentStatus] || "Status unavailable", currentStatus),
+        badge(
+          assessments[assessment] || "Needs AI review",
+          assessment === "possible_regression" || assessment === "unreviewed"
+            ? "related-caution"
+            : "",
+        ),
+      );
+      card.append(
+        labels,
+        ticketLink(
+          match.incident_id,
+          match.title || source?.title || "Related incident",
+          "related-ticket-title",
+        ),
+      );
+      card.append(
+        element(
+          "p",
+          "related-service",
+          match.affected_service ||
+            source?.affected_service ||
+            "Service not specified",
+        ),
+      );
+      if (match.reason)
+        card.append(element("p", "related-reason", match.reason));
+      if (changed)
+        card.append(
+          element(
+            "p",
+            "related-warning",
+            "Source ticket changed since this review" +
+              (currentStatus !== match.status
+                ? " (was " +
+                  (statuses[match.status] || match.status) +
+                  "; now " +
+                  (statuses[currentStatus] || currentStatus) +
+                  ")"
+                : "") +
+              ". Recheck its current evidence before reusing earlier findings.",
+          ),
+        );
+      else if (!source)
+        card.append(
+          element(
+            "p",
+            "related-warning",
+            "Source ticket is unavailable in this workspace. These details are from an earlier snapshot.",
+          ),
+        );
+      if (match.status === "resolved") {
+        for (const [label, text] of [
+          [
+            changed ? "Earlier recorded cause" : "Recorded cause",
+            match.root_cause,
+          ],
+          [
+            changed ? "Earlier recorded resolution" : "Recorded resolution",
+            match.resolution,
+          ],
+        ]) {
+          if (!text) continue;
+          const finding = element("div", "related-finding");
+          finding.append(element("strong", "", label), element("p", "", text));
+          card.append(finding);
+        }
+        card.append(
+          element(
+            "p",
+            "related-warning",
+            assessment === "possible_regression"
+              ? "Possible recurrence or a fix that did not hold. Investigate the differences before trying the earlier resolution."
+              : "A past fix is a lead. Verify the cause and current conditions before reusing it.",
+          ),
+        );
+      } else
+        card.append(
+          element(
+            "p",
+            "related-open-note",
+            "This is an active investigation, not a confirmed fix. Compare evidence and coordinate next steps.",
+          ),
+        );
+      if (assessment === "unreviewed")
+        card.append(
+          element(
+            "p",
+            "related-warning",
+            "Candidate similarity only; the AI has not verified relevance or a reusable fix.",
+          ),
+        );
+      if (
+        Array.isArray(match.recommended_checks) &&
+        match.recommended_checks.length
+      ) {
+        card.append(
+          element("strong", "related-checks-label", "Suggested checks"),
+        );
+        const checks = element("ul", "related-checks");
+        for (const check of match.recommended_checks)
+          checks.append(element("li", "", check));
+        card.append(checks);
+      }
+      const evidence = element("div", "entry-sources");
+      for (const [index, id] of (match.source_update_ids || []).entries()) {
+        const link = ticketLink(
+          match.incident_id,
+          "Source evidence " + (index + 1),
+          "source-link",
+        );
+        link.href = incidentURL(match.incident_id, "#" + updateAnchor(id));
+        evidence.append(link);
+      }
+      if (evidence.childNodes.length) card.append(evidence);
+      list.append(card);
+    }
+  }
   function activeChatPending(incident) {
     return (incident.chat || []).find(
       (turn) =>
@@ -544,6 +843,7 @@
         prompt: ownStream.prompt,
         response: "",
         status: "pending",
+        purpose: ownStream.purpose,
         created_at: ownStream.createdAt,
       });
     const signature = JSON.stringify([
@@ -594,8 +894,18 @@
       const time = element("time", "", dateText(turn.created_at));
       time.dateTime = turn.created_at || "";
       attribution.append(element("strong", "", authorText(turn.author)), time);
+      if (turn.purpose === "catch_up") attribution.append(badge("Catch-up"));
       if (turn.author?.kind === "agent") attribution.append(badge("AI agent"));
-      prompt.append(attribution, element("p", "chat-message", turn.prompt));
+      prompt.append(
+        attribution,
+        element(
+          "p",
+          "chat-message",
+          turn.purpose === "catch_up"
+            ? "Catch me up on this incident."
+            : turn.prompt,
+        ),
+      );
       const reply = element("div", "chat-bubble chat-assistant-bubble");
       const replyHeader = element("div", "chat-attribution");
       replyHeader.append(element("strong", "", "Ticket AI"));
@@ -667,6 +977,13 @@
         link.href = `#${chatAnchor(id)}`;
         context.append(link);
       }
+      for (const id of turn.context_related_ids || []) {
+        const source = state.incidents.find((entry) => entry.id === id);
+        if (!source) continue;
+        context.append(
+          ticketLink(id, "Context · " + source.title, "source-link"),
+        );
+      }
       if (context.childNodes.length) reply.append(context);
       container.append(prompt, reply);
       transcript.append(container);
@@ -735,13 +1052,20 @@
       if (reader.cancel) await reader.cancel().catch(() => {});
     }
   }
-  async function askTicketAI(event) {
+  async function askTicketAI(event, purpose = "chat") {
     event.preventDefault();
-    if (actionLocked() || !canWrite() || !event.currentTarget.reportValidity())
+    const catchUp = purpose === "catch_up";
+    if (
+      actionLocked() ||
+      !canWrite() ||
+      (!catchUp && !event.currentTarget.reportValidity())
+    )
       return;
     const incident = selected();
     if (!incident || activeChatPending(incident)) return;
-    const prompt = $("#chat-prompt").value.trim();
+    const prompt = catchUp
+      ? "Catch me up on this incident."
+      : $("#chat-prompt").value.trim();
     if (!prompt) {
       chatErrors.set(incident.id, "Enter a question for the ticket AI.");
       render();
@@ -749,19 +1073,29 @@
     }
     const previous = chatAttempts.get(incident.id);
     const key =
-      previous?.uncertain && previous.prompt === prompt
+      previous?.uncertain &&
+      previous.prompt === prompt &&
+      (previous.purpose || "chat") === purpose
         ? previous.key
         : crypto.randomUUID
           ? crypto.randomUUID()
           : [...crypto.getRandomValues(new Uint8Array(16))]
               .map((byte) => byte.toString(16).padStart(2, "0"))
               .join("");
-    const attempt = { key, prompt, uncertain: true, turnId: null, partial: "" };
+    const attempt = {
+      key,
+      prompt,
+      purpose,
+      uncertain: true,
+      turnId: null,
+      partial: "",
+    };
     chatAttempts.set(incident.id, attempt);
     chatErrors.delete(incident.id);
     streaming = {
       incidentId: incident.id,
       prompt,
+      purpose,
       key,
       phase: "connecting",
       turnId: null,
@@ -781,7 +1115,11 @@
             "Content-Type": "application/json",
             Accept: "text/event-stream",
           },
-          body: JSON.stringify({ prompt, idempotency_key: key }),
+          body: JSON.stringify({
+            prompt,
+            idempotency_key: key,
+            ...(catchUp ? { purpose: "catch_up" } : {}),
+          }),
         },
       );
       if (!response.ok) {
@@ -819,7 +1157,7 @@
           terminal = true;
           attempt.uncertain = false;
           streaming = null;
-          $("#chat-prompt").value = "";
+          if (!catchUp) $("#chat-prompt").value = "";
           chatAttempts.delete(incident.id);
           chatErrors.delete(incident.id);
           acceptChatIncident(message.incident);
@@ -881,10 +1219,17 @@
     const pending = activeChatPending(incident);
     $("#chat-prompt").disabled = !canWrite() || actionLocked();
     $("#chat-send").disabled = !canWrite() || actionLocked() || !!pending;
+    $("#catch-up").disabled = !canWrite() || actionLocked() || !!pending;
+    $("#catch-up").textContent =
+      streaming?.purpose === "catch_up" ? "Catching up…" : "Catch me up";
+    $("#check-related").disabled =
+      !canWrite() || actionLocked() || activeRelatedPending(incident);
     const attempt = chatAttempts.get(incident.id);
     $("#chat-send").textContent = streaming
       ? "Replying…"
-      : attempt?.uncertain && attempt.prompt === $("#chat-prompt").value.trim()
+      : attempt?.uncertain &&
+          (attempt.purpose || "chat") === "chat" &&
+          attempt.prompt === $("#chat-prompt").value.trim()
         ? "Retry request"
         : "Ask ticket AI";
     $("#chat-help").textContent = !canWrite()
@@ -946,6 +1291,7 @@
     }
     renderControls(incident);
     renderChat(incident);
+    renderRelated(incident);
     for (const button of document.querySelectorAll(".review-actions button"))
       button.disabled = actionLocked();
   }
@@ -982,6 +1328,27 @@
         }
       }
       loaded = true;
+      if (initialSelectionPending) {
+        initialSelectionPending = false;
+        if (
+          requestedIncidentId &&
+          state.incidents.some(
+            (incident) => incident.id === requestedIncidentId,
+          )
+        ) {
+          selectedId = requestedIncidentId;
+          filter = "all";
+          for (const button of document.querySelectorAll("[data-filter]"))
+            button.setAttribute(
+              "aria-pressed",
+              String(button.dataset.filter === filter),
+            );
+        } else if (requestedIncidentId)
+          showStatus(
+            "That ticket is not available in this workspace. Select another incident.",
+            true,
+          );
+      }
       if (!state.incidents.some((incident) => incident.id === selectedId))
         selectedId =
           state.incidents.find((incident) => incident.status !== "resolved")
@@ -1097,8 +1464,68 @@
     );
   }
 
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-incident-link]");
+    if (
+      !link ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    if (actionLocked()) {
+      event.preventDefault();
+      showStatus(
+        "Wait for the current reply or change to finish before switching tickets.",
+      );
+      return;
+    }
+    if (
+      state.incidents.some(
+        (incident) => incident.id === link.dataset.incidentLink,
+      )
+    ) {
+      event.preventDefault();
+      selectIncident(link.dataset.incidentLink, {
+        reveal: true,
+        hash: new URL(link.href).hash,
+      });
+    }
+  });
+  window.addEventListener("popstate", () => {
+    if (actionLocked()) {
+      if (selectedId)
+        window.history.replaceState({}, "", incidentURL(selectedId));
+      return;
+    }
+    const id = new URLSearchParams(window.location.search).get("incident");
+    if (id)
+      selectIncident(id, {
+        updateHistory: false,
+        reveal: true,
+        hash: window.location.hash,
+      });
+  });
+  $("#check-related").addEventListener("click", async () => {
+    if (!canWrite() || actionLocked() || activeRelatedPending(selected()))
+      return;
+    await mutate(
+      "/incidents/api/incidents/" + encodeURIComponent(selectedId) + "/related",
+      "POST",
+      {},
+      () =>
+        showStatus(
+          "Related-ticket check requested. Results appear here when ready.",
+        ),
+    );
+  });
   $("#refresh").addEventListener("click", () => loadState());
   $("#chat-form").addEventListener("submit", askTicketAI);
+  $("#catch-up").addEventListener("click", (event) =>
+    askTicketAI(event, "catch_up"),
+  );
   $("#chat-prompt").addEventListener("input", () => {
     if (selected()) renderControls(selected());
   });
@@ -1135,6 +1562,7 @@
       (data) => {
         captureDraft();
         selectedId = data.incident.id;
+        window.history.pushState({}, "", incidentURL(selectedId));
         filter = "active";
         for (const button of document.querySelectorAll("[data-filter]"))
           button.setAttribute(

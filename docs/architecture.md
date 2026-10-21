@@ -30,6 +30,7 @@ HTTP REST client ── FastAPI authentication ───────────
 | `search.py` | Local embedding model and bounded content cache |
 | `incidents.py` | Separate local incident records, attributed updates, cited summaries, human review, and version checks |
 | `incident_assistant.py` | Incident-scoped model context, shared AI exchanges, idempotent retries, and streamed replies |
+| `incident_insights.py` | Local candidate retrieval, AI review of related tickets and historical fixes, and validated source snapshots |
 | `evaluation.py`, `benchmarks.py` | Independent labels, metrics, isolated runs and persisted reports |
 
 Use the [code map](generated/code-map.md) for current symbol names and lines.
@@ -43,6 +44,8 @@ The adapter currently loads the entire workspace, including audit history. Postg
 Software incidents use a separate `incidents.json` file in the configured data directory. Every operation refreshes it under a file lock; writes validate the record and atomically replace the file. Browser participants and bearer/MCP integrations see the same local team incidents. Bearer clients always act as agents, while cookie-bound browser participants confirm decisions. The incident UI polls for live contributions without importing private chat history. Memory backend selection and backup/restore do not include this file; see [Software incidents](incidents.md).
 
 Each incident also stores a shared AI conversation. A pending turn is persisted before inference; a file-locked five-minute lease serializes replies across processes. Context captures the incident's decision version and records the update/previous-turn IDs supplied to the model. Generation uses the configured model through a stateless provider method that neither reads nor writes private chat state. Chat activity updates the incident's activity timestamp while leaving its decision version, timeline, and human review fields intact. Existing incident records without a `chat` field read as an empty conversation.
+
+Catch-up is a canonical chat purpose, with context selection favoring recorded actions and reviewed hypotheses. Related-ticket checks have a separate persisted five-minute lease and decision/source snapshots. HTTP creation queues a background model review; no-history and unavailable-model paths finish immediately. Candidate retrieval is local, while structured model results must reference supplied ticket/evidence IDs. Freshness decoration compares source decision versions on reads without rewriting records. Normal chat includes only selected reviewed match summaries and records their related-ticket IDs; it never imports another ticket's raw conversation.
 
 ## Trust boundaries
 

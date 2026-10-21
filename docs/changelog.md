@@ -2,6 +2,13 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-10-21 — Catch-up and related incidents
+
+- Added Catch me up for shared handoffs covering facts, hypotheses, attempted checks, ruled-out ideas, and next steps while preserving drafted questions.
+- New tickets automatically compare a shortlist of open/resolved incidents through the configured AI. Results include historical fixes, recurrence cautions, source links, and verification checks.
+- Added retryable background review, validated ticket/evidence citations, unavailable-model fallback, and source-change warnings. Previous fixes remain visible after a source ticket reopens.
+- Added `incident.catch_up` and `incident.related` MCP tools. Reviewed related summaries can inform ticket chat without importing raw conversations from other incidents.
+
 ## 2026-10-08 — Shared ticket AI
 
 - Added a shared AI conversation inside each incident, with teammate attribution, streamed replies, persisted history, and context links.

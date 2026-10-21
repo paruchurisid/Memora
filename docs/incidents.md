@@ -14,6 +14,28 @@ Open an incident and use **Shared ticket AI** above the timeline. Ask a question
 
 The model receives the incident's title, impact, service, severity, status, ownership, available findings, selected recent updates, and completed exchanges from this ticket. Context links beneath replies show which updates and previous exchanges were supplied. Long inputs are clipped and older context may be omitted to fit the model's configured context window; the original timeline and completed conversations remain stored and viewable. No private workspace chats, workspace-wide shared notes, or other incident conversations are imported.
 
+### Catch me up
+
+Choose **Catch me up** beside the ticket AI to generate a shared handoff. It covers current impact/status, confirmed facts, current hypotheses, ruled-out ideas and unsuccessful attempts, and next steps. The context selection prioritizes recorded actions and reviewed hypotheses so recent discussion does not automatically displace older findings. The model distinguishes proposed checks from actions actually performed and links its supplied evidence and conversation sources.
+
+The recap is saved as an attributed `catch_up` exchange in the same conversation. Teammates can follow up on it, and an unsent custom question stays in the composer. A recap does not approve a root cause, perform an action, or change ticket status. Input is bounded like an ordinary reply; missing or omitted evidence should be identified rather than invented.
+
+### Similar tickets and earlier fixes
+
+Creating a ticket automatically starts a related-ticket check. Creation returns promptly while the configured AI reviews a shortlist of up to six relevant/recent earlier tickets, including open investigations and resolved incidents. Retrieval uses local term similarity with service and symptom vocabulary, then the model selects and explains relevant cases. It is a shortlist review, not an exhaustive semantic search guarantee across an arbitrarily large workspace.
+
+The **Similar tickets** panel links matches to their original tickets and shows the prior root cause/fix, why the case may be related, and suggested checks before reusing a fix. An assessment can indicate a potentially reusable fix, possible recurrence or regression, related active investigation, or uncertainty. An open ticket is never presented as an accepted reusable fix. Reopened tickets retain their historical fix so a team can investigate whether it was incomplete or stopped working.
+
+Source snapshots record their decision version. A match warns if its source has since reopened or changed; the old fix remains historical, alongside the current source status. Changes to this ticket's own evidence also mark its earlier check as stale. Use **Check again** to refresh the comparison. Chat-only activity does not invalidate a decision snapshot.
+
+Related checks use shared ticket details, timeline evidence, and reviewed resolution records. They do not read private workspace history or other tickets' raw AI conversations. Selected AI-reviewed match summaries may be supplied to normal ticket chat and Catch me up, clearly marked as historical evidence rather than facts proven about the current incident. Fallback matches awaiting AI review are displayed for manual inspection and are not automatically included in assistant context.
+
+If the model is unavailable or its structured result fails validation, ticket creation still succeeds. Any local candidates shown are labelled as needing AI review. Invalid ticket IDs, fabricated evidence IDs, and unsupported result fields cannot become reviewed matches. Checks have a five-minute lease; expired checks can be retried. No matching result applies a fix or resolves a ticket automatically.
+
+Local Ollama reviews use a constrained JSON schema with the supplied ticket and evidence IDs, following [Ollama's structured-output interface](https://docs.ollama.com/capabilities/structured-outputs). Server validation still checks each reference before accepting a review.
+
+Integration clients can refresh using `POST /incidents/api/incidents/{id}/related` (202 plus the current incident; processing continues in the background). MCP provides `incident.related` for a synchronous check and `incident.catch_up` for a shared recap. The existing chat streaming endpoint accepts `purpose: "catch_up"`; the server supplies the canonical handoff instruction and preserves idempotent retry behavior.
+
 The assistant suggests checks and explains hypotheses. Its replies do not execute commands, post official timeline updates, change status, or resolve the incident. Record confirmed findings through the timeline and existing human review controls. The shared conversation remains available after resolution for follow-up questions.
 
 The existing workspace model configuration is reused, with `llama3.2:3b` through Ollama by default. Start Ollama and prepare the model as described in the project quick start. A missing configuration or unreachable model produces an explicit error; incident chat has no fabricated demo answers. Provider failure or an interrupted request records a failed attempt rather than a completed reply. Incomplete streamed text can remain visible locally but is not stored as a successful response or supplied to the next model call.

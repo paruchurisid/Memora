@@ -733,3 +733,307 @@ def test_chat_context_refinement_records_only_provider_sources_and_rejects_expan
             incident["id"], turn_id, [incident["updates"][0]["id"]], []
         ),
     )
+
+
+def related_match(candidate, **changes):
+    match = {
+        "incident_id": candidate["id"],
+        "title": candidate["title"],
+        "status": candidate["status"],
+        "affected_service": candidate["affected_service"],
+        "root_cause": candidate["root_cause"],
+        "resolution": candidate["resolution"],
+        "source_version": candidate["version"],
+        "source_updated_at": candidate["updated_at"],
+        "reason": "Both tickets show pool saturation.",
+        "assessment": "related_investigation",
+        "recommended_checks": ["Compare pool usage."],
+        "source_update_ids": [candidate["updates"][0]["id"]],
+    }
+    return {**match, **changes}
+
+
+def test_legacy_related_and_chat_purpose_normalize_without_rewriting(store):
+    incident = create_incident(store)
+    started = store.begin_chat(HUMAN, incident["id"], IncidentChatInput(prompt="Question"), "m")
+    store.finish_chat(incident["id"], started["turn"]["id"], "Response")
+    stored = json.loads(store.path.read_text(encoding="utf-8"))
+    original = stored["incidents"][incident["id"]]
+    del original["related"]
+    del original["chat"][0]["purpose"]
+    del original["chat"][0]["context_related_ids"]
+    store.path.write_text(json.dumps(stored), encoding="utf-8")
+    before = store.path.read_bytes()
+    loaded = store.get(incident["id"])
+    assert loaded["related"]["status"] == "not_checked"
+    assert loaded["related"]["matches"] == []
+    assert loaded["chat"][0]["purpose"] == "conversation"
+    assert loaded["chat"][0]["context_related_ids"] == []
+    assert store.path.read_bytes() == before
+
+
+def test_related_capture_excludes_self_and_preserves_decisions(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    started = store.begin_related(HUMAN, incident["id"], [incident["id"], candidate["id"]], "m")
+    assert [ticket["id"] for ticket in started["candidates"]] == [candidate["id"]]
+    check = started["incident"]["related"]
+    assert check["status"] == "pending"
+    assert check["candidate_versions"] == {candidate["id"]: candidate["version"]}
+    assert check["candidate_update_ids"] == {candidate["id"]: [candidate["updates"][0]["id"]]}
+    finished = store.finish_related(incident["id"], started["run_id"], [related_match(candidate)])
+    assert finished["related"]["status"] == "complete"
+    assert finished["related"]["matches"][0]["incident_id"] == candidate["id"]
+    assert finished["related"]["matches"][0]["current_status"] == candidate["status"]
+    for key in (
+        "status",
+        "owner",
+        "severity",
+        "root_cause",
+        "resolution",
+        "resolved_at",
+        "version",
+        "updates",
+    ):
+        assert finished[key] == incident[key]
+    assert IncidentStore(store.path).get(incident["id"]) == finished
+
+
+def test_related_source_snapshot_remains_valid_when_source_changes_during_analysis(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    started = store.begin_related(AGENT, incident["id"], [candidate["id"]], "m")
+    store.add_update(AGENT, candidate["id"], IncidentUpdate(content="Later evidence"))
+    finished = store.finish_related(incident["id"], started["run_id"], [related_match(candidate)])
+    match = finished["related"]["matches"][0]
+    assert match["source_version"] == candidate["version"]
+    assert match["source_changed"] is True
+    assert store.get(candidate["id"])["version"] == 2
+
+
+def test_related_source_reopen_is_read_only_freshness_and_retains_old_fix(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    candidate = store.change(
+        HUMAN,
+        candidate["id"],
+        IncidentChange(
+            expected_version=1,
+            status="resolved",
+            root_cause="Pool exhaustion",
+            resolution="Increase pool limits.",
+        ),
+    )
+    started = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    store.finish_related(
+        incident["id"], started["run_id"], [related_match(candidate, assessment="reusable_fix")]
+    )
+    candidate_chat = store.begin_chat(
+        HUMAN, candidate["id"], IncidentChatInput(prompt="Review this fix"), "m"
+    )
+    store.finish_chat(candidate["id"], candidate_chat["turn"]["id"], "Watch pool metrics.")
+    assert store.get(incident["id"])["related"]["matches"][0]["source_changed"] is False
+    store.change(HUMAN, candidate["id"], IncidentChange(expected_version=2, status="investigating"))
+    before = store.path.read_bytes()
+    current = store.get(incident["id"])
+    match = current["related"]["matches"][0]
+    assert match["source_changed"] is True
+    assert match["current_status"] == "investigating"
+    assert match["status"] == "resolved"
+    assert match["root_cause"] == "Pool exhaustion"
+    assert match["resolution"] == "Increase pool limits."
+    assert next(ticket for ticket in store.list() if ticket["id"] == incident["id"])["related"][
+        "matches"
+    ] == [match]
+    assert store.path.read_bytes() == before
+    chat = store.begin_chat(
+        HUMAN, incident["id"], IncidentChatInput(prompt="Catch me up", purpose="catch_up"), "m"
+    )
+    assert chat["incident"]["related"]["matches"][0]["source_changed"] is True
+    assert chat["turn"]["context_related_ids"] == [candidate["id"]]
+
+
+def test_missing_related_source_remains_visible_as_changed(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    started = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    store.finish_related(incident["id"], started["run_id"], [related_match(candidate)])
+    stored = json.loads(store.path.read_text(encoding="utf-8"))
+    del stored["incidents"][candidate["id"]]
+    store.path.write_text(json.dumps(stored), encoding="utf-8")
+    before = store.path.read_bytes()
+    match = store.get(incident["id"])["related"]["matches"][0]
+    assert match["source_changed"] is True
+    assert match["current_status"] is None
+    assert match["incident_id"] == candidate["id"]
+    assert store.path.read_bytes() == before
+
+
+def test_concurrent_related_begin_has_one_pending_run(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+
+    def begin(_):
+        try:
+            return IncidentStore(store.path).begin_related(
+                HUMAN, incident["id"], [candidate["id"]], "m"
+            )
+        except MemoryError as exc:
+            return exc.status
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(begin, range(2)))
+    assert sum(isinstance(result, dict) for result in results) == 1
+    assert 409 in results
+    assert store.get(incident["id"])["related"]["status"] == "pending"
+
+
+def test_stale_related_result_cannot_overwrite_newer_run(store, monkeypatch):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    start = datetime(2026, 10, 21, 12, tzinfo=UTC)
+    monkeypatch.setattr("memora.incidents.utcnow", lambda: start)
+    first = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m1")
+    assert_error(409, lambda: store.begin_related(HUMAN, incident["id"], [], "m2"))
+    monkeypatch.setattr("memora.incidents.utcnow", lambda: start + timedelta(seconds=300))
+    second = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m2")
+    assert second["run_id"] != first["run_id"]
+    assert_error(
+        409,
+        lambda: store.finish_related(incident["id"], first["run_id"], [related_match(candidate)]),
+    )
+    assert store.get(incident["id"])["related"]["run_id"] == second["run_id"]
+    finished = store.finish_related(incident["id"], second["run_id"], [])
+    assert finished["related"]["status"] == "complete"
+
+
+def test_expired_related_finish_fails_closed_and_persists_safe_error(store, monkeypatch):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    start = datetime(2026, 10, 21, 12, tzinfo=UTC)
+    monkeypatch.setattr("memora.incidents.utcnow", lambda: start)
+    begun = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    monkeypatch.setattr("memora.incidents.utcnow", lambda: start + timedelta(seconds=300))
+    assert_error(
+        409,
+        lambda: store.finish_related(incident["id"], begun["run_id"], [related_match(candidate)]),
+    )
+    current = store.get(incident["id"])
+    assert current["related"]["status"] == "failed"
+    assert "timed out" in current["related"]["error"]
+    assert current["related"]["matches"] == []
+    assert current["version"] == incident["version"]
+
+
+def test_related_analysis_requires_writer_and_valid_candidates(store):
+    incident = create_incident(store)
+    before = store.path.read_bytes()
+    assert_error(403, lambda: store.begin_related(VIEWER, incident["id"], [], "m"))
+    assert_error(404, lambda: store.begin_related(HUMAN, incident["id"], ["unknown"], "m"))
+    assert_error(
+        400, lambda: store.begin_related(HUMAN, incident["id"], ["duplicate", "duplicate"], "m")
+    )
+    assert store.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "bad_field", ["version", "candidate", "citation", "duplicate", "oversized", "assessment"]
+)
+def test_related_results_reject_uncaptured_versions_sources_and_bad_fields(store, bad_field):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    begun = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    match = related_match(candidate)
+    if bad_field == "version":
+        match["source_version"] += 1
+    elif bad_field == "candidate":
+        match["incident_id"] = incident["id"]
+    elif bad_field == "citation":
+        match["source_update_ids"] = [incident["updates"][0]["id"]]
+    elif bad_field == "assessment":
+        match["assessment"] = "confirmed"
+    matches = [match] * (2 if bad_field == "duplicate" else 6 if bad_field == "oversized" else 1)
+    before = store.path.read_bytes()
+    assert_error(400, lambda: store.finish_related(incident["id"], begun["run_id"], matches))
+    assert store.path.read_bytes() == before
+    assert store.get(incident["id"])["related"]["status"] == "pending"
+
+
+def test_failed_related_analysis_keeps_only_explicitly_unreviewed_fallback(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    begun = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    assert_error(
+        400,
+        lambda: store.finish_related(
+            incident["id"], begun["run_id"], [related_match(candidate)], error="Model unavailable"
+        ),
+    )
+    finished = store.finish_related(
+        incident["id"],
+        begun["run_id"],
+        [related_match(candidate, assessment="unreviewed")],
+        error="\x00" + "Safe model error. " * 200,
+    )
+    assert finished["related"]["status"] == "failed"
+    assert len(finished["related"]["error"]) <= 2000
+    assert "\x00" not in finished["related"]["error"]
+    assert finished["related"]["matches"][0]["assessment"] == "unreviewed"
+    assert finished["version"] == incident["version"]
+    assert_error(409, lambda: store.finish_related(incident["id"], begun["run_id"], []))
+
+
+def test_catch_up_purpose_and_related_context_refinement_are_persisted(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    begun = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    store.finish_related(incident["id"], begun["run_id"], [related_match(candidate)])
+    request = IncidentChatInput(
+        prompt="Catch me up", purpose="catch_up", idempotency_key="catch-up-key"
+    )
+    chat = store.begin_chat(HUMAN, incident["id"], request, "m")
+    turn = chat["turn"]
+    assert turn["purpose"] == "catch_up"
+    assert turn["context_related_ids"] == [candidate["id"]]
+    # The old refinement signature preserves all captured related-ticket references.
+    preserved = store.refine_chat_context(incident["id"], turn["id"], [], [])
+    assert preserved["chat"][-1]["context_related_ids"] == [candidate["id"]]
+    assert_error(
+        400, lambda: store.refine_chat_context(incident["id"], turn["id"], [], [], ["foreign"])
+    )
+    assert_error(
+        400,
+        lambda: store.refine_chat_context(
+            incident["id"], turn["id"], [], [], [candidate["id"]] * 2
+        ),
+    )
+    refined = store.refine_chat_context(incident["id"], turn["id"], [], [], [])
+    assert refined["chat"][-1]["context_related_ids"] == []
+    store.finish_chat(incident["id"], turn["id"], "Current impact and next checks.")
+    assert_error(
+        409,
+        lambda: store.begin_chat(
+            HUMAN,
+            incident["id"],
+            IncidentChatInput(
+                prompt="Catch me up", purpose="conversation", idempotency_key="catch-up-key"
+            ),
+            "m",
+        ),
+    )
+    assert store.get(incident["id"])["chat"][-1]["purpose"] == "catch_up"
+    assert store.get(incident["id"])["version"] == incident["version"]
+
+
+def test_chat_references_remain_historical_after_related_results_refresh(store):
+    incident = create_incident(store)
+    candidate = create_incident(store)
+    first = store.begin_related(HUMAN, incident["id"], [candidate["id"]], "m")
+    store.finish_related(incident["id"], first["run_id"], [related_match(candidate)])
+    chat = store.begin_chat(HUMAN, incident["id"], IncidentChatInput(prompt="Question"), "m")
+    store.finish_chat(incident["id"], chat["turn"]["id"], "Answer")
+    second = store.begin_related(HUMAN, incident["id"], [], "m")
+    store.finish_related(incident["id"], second["run_id"], [])
+    current = store.get(incident["id"])
+    assert current["related"]["matches"] == []
+    assert current["chat"][0]["context_related_ids"] == [candidate["id"]]

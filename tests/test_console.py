@@ -54,7 +54,7 @@ def test_identity_does_not_disclose_token_or_other_users(console, service):
 
 def test_sdk_discovery_and_response_envelope(console, service):
     tools = console.get("/console/tools", headers=headers(service)).json()
-    assert len(tools) == 27
+    assert len(tools) == 29
     assert {
         "memory.query",
         "memory.propose",

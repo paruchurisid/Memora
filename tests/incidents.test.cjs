@@ -54,9 +54,9 @@ async function until(predicate) {
   }
   assert.fail("Expected incident UI update did not occur");
 }
-function workspace(t, fetch) {
+function workspace(t, fetch, path = "/incidents") {
   const dom = new JSDOM(html, {
-    url: "http://127.0.0.1:8000/incidents",
+    url: "http://127.0.0.1:8000" + path,
     runScripts: "outside-only",
     pretendToBeVisual: true,
   });
@@ -1190,4 +1190,565 @@ test("delayed done at the same decision version preserves a newer polled teammat
     /Casey.*Continue with the new finding/s,
   );
   assert.equal(ui.document.querySelector("#chat-send").disabled, true);
+});
+
+test("Catch me up shares the canonical recap and preserves an unsent custom question", async (t) => {
+  const prompt = "Catch me up on this incident.";
+  const complete = chatTurn({
+    prompt,
+    purpose: "catch_up",
+    response: "Impact: checkout failures. Next: compare pool configuration.",
+  });
+  const calls = [];
+  const ui = workspace(t, async (path, options) => {
+    if (path.endsWith("/chat/stream")) {
+      calls.push(JSON.parse(options.body));
+      return streamResponse(
+        sse({
+          type: "done",
+          turn: complete,
+          incident: chatRecord([complete], {
+            updated_at: "2099-01-01T00:00:00+00:00",
+          }),
+        }),
+      );
+    }
+    return stateResponse();
+  });
+  await ready(ui);
+  setValue(ui, "#chat-prompt", "Could the rollout affect only one zone?");
+  ui.document.querySelector("#catch-up").click();
+  await until(
+    () =>
+      ui.document
+        .querySelector("#ticket-chat")
+        .textContent.includes("Impact: checkout failures") &&
+      !ui.document.querySelector("#catch-up").disabled,
+  );
+  assert.equal(calls[0].purpose, "catch_up");
+  assert.equal(calls[0].prompt, prompt);
+  assert.ok(calls[0].idempotency_key.length >= 32);
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "Could the rollout affect only one zone?",
+  );
+  assert.match(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /Catch-up/,
+  );
+  assert.ok(
+    ui.document.querySelector(
+      '#ticket-chat a[href="#update-' + current().updates[2].id + '"]',
+    ),
+  );
+  submit(ui, "#chat-form");
+  await until(() => ui.document.querySelector("#chat-prompt").value === "");
+  assert.equal(calls[1].prompt, "Could the rollout affect only one zone?");
+  assert.equal(calls[1].purpose, undefined);
+  assert.notEqual(calls[0].idempotency_key, calls[1].idempotency_key);
+});
+
+test("Catch me up errors preserve the custom draft and obey read-only and pending restrictions", async (t) => {
+  let calls = 0;
+  let snapshot = fixture;
+  const ui = workspace(t, async (path) => {
+    if (path.endsWith("/chat/stream")) {
+      calls += 1;
+      return response({ detail: "Model unavailable" }, 503);
+    }
+    return stateResponse(snapshot);
+  });
+  await ready(ui);
+  setValue(ui, "#chat-prompt", "My unsent question.");
+  ui.document.querySelector("#catch-up").click();
+  await until(
+    () =>
+      ui.document
+        .querySelector("#chat-error")
+        .textContent.includes("Model unavailable") &&
+      !ui.document.querySelector("#catch-up").disabled,
+  );
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "My unsent question.",
+  );
+  snapshot = { ...fixture, actor: { ...fixture.actor, can_write: false } };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#catch-up").disabled, true);
+  ui.document.querySelector("#catch-up").click();
+  assert.equal(calls, 1);
+  snapshot = {
+    ...fixture,
+    incidents: [
+      chatRecord([
+        chatTurn({ status: "pending", response: "", completed_at: null }),
+      ]),
+    ],
+  };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#catch-up").disabled, true);
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "My unsent question.",
+  );
+});
+
+function relatedMatch(values = {}) {
+  return {
+    incident_id: "inc-previous",
+    title: "Previous checkout outage",
+    status: "resolved",
+    affected_service: "checkout-api",
+    root_cause: "Pool configuration reduced capacity.",
+    resolution: "Restored capacity and verified recovery.",
+    source_version: current().version,
+    source_updated_at: current().updated_at,
+    reason: "Same service and connection pool symptoms.",
+    assessment: "possible_regression",
+    recommended_checks: [
+      "Compare the current pool configuration with the earlier fix.",
+    ],
+    source_update_ids: [current().updates[2].id],
+    ...values,
+  };
+}
+function previousIncident(values = {}) {
+  return {
+    ...current(),
+    id: "inc-previous",
+    title: "Previous checkout outage",
+    status: "resolved",
+    root_cause: "Pool configuration reduced capacity.",
+    resolution: "Restored capacity and verified recovery.",
+    ...values,
+  };
+}
+
+test("new incident shows its automatic related-ticket check and polls shared results", async (t) => {
+  const match = relatedMatch();
+  const created = {
+    ...current(),
+    id: "inc-created",
+    title: "New checkout outage",
+    related: {
+      status: "pending",
+      source_version: current().version,
+      matches: [],
+    },
+  };
+  let saved = false;
+  let completed = false;
+  const posts = [];
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "POST") {
+      posts.push(path);
+      saved = true;
+      return response({ incident: created }, 201);
+    }
+    return stateResponse({
+      ...fixture,
+      incidents: saved
+        ? [
+            {
+              ...created,
+              related: completed
+                ? {
+                    status: "complete",
+                    source_version: created.version,
+                    matches: [match],
+                  }
+                : created.related,
+            },
+            previousIncident(),
+          ]
+        : [current(), previousIncident()],
+    });
+  });
+  await ready(ui);
+  ui.document.querySelector("#new-incident").click();
+  setValue(ui, "#create-name", created.title);
+  setValue(ui, "#create-summary", "Checkout is failing again.");
+  setValue(ui, "#create-service", "checkout-api");
+  submit(ui, "#create-form");
+  await until(
+    () =>
+      ui.document.querySelector("#detail-title").textContent === created.title,
+  );
+  assert.equal(
+    ui.document.querySelector("#related-status").textContent,
+    "Checking…",
+  );
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  assert.match(
+    ui.document.querySelector("#related-notice").textContent,
+    /update automatically/,
+  );
+  completed = true;
+  await ui.poll();
+  assert.equal(
+    ui.document.querySelector("#related-status").textContent,
+    "Checked",
+  );
+  assert.match(
+    ui.document.querySelector("#related-list").textContent,
+    /Previous checkout outage.*Possible recurrence|Possible recurrence.*Previous checkout outage/s,
+  );
+  assert.equal(ui.document.querySelector("#check-related").disabled, false);
+  assert.deepEqual(posts, ["/incidents/api/incidents"]);
+});
+
+test("related cards distinguish past fixes and active investigations without applying a resolution", async (t) => {
+  const match = relatedMatch();
+  const openMatch = relatedMatch({
+    incident_id: "inc-open",
+    title: "Active pool investigation",
+    status: "investigating",
+    assessment: "related_investigation",
+    root_cause: null,
+    resolution: null,
+  });
+  const incident = {
+    ...current(),
+    related: {
+      status: "complete",
+      source_version: current().version,
+      matches: [match, openMatch],
+    },
+  };
+  const ui = workspace(t, async () =>
+    stateResponse({
+      ...fixture,
+      incidents: [
+        incident,
+        previousIncident(),
+        previousIncident({
+          id: "inc-open",
+          title: openMatch.title,
+          status: "investigating",
+        }),
+      ],
+    }),
+  );
+  await ready(ui);
+  const cards = ui.document.querySelectorAll(".related-card");
+  assert.equal(cards.length, 2);
+  assert.match(
+    cards[0].textContent,
+    /Recorded cause.*Recorded resolution.*fix that did not hold/s,
+  );
+  assert.match(
+    cards[1].textContent,
+    /active investigation, not a confirmed fix/,
+  );
+  assert.equal(cards[1].querySelector(".related-finding"), null);
+  assert.match(
+    cards[0].querySelector(".related-checks").textContent,
+    /Compare the current pool configuration/,
+  );
+  assert.equal(
+    ui.document.querySelector("#detail-status").textContent,
+    "Investigating",
+  );
+  assert.equal(ui.document.querySelector("#root-cause").value, "");
+  assert.equal(ui.document.querySelector("#resolution").value, "");
+});
+
+test("related check failures keep fallback candidates labelled for AI review and safely render text", async (t) => {
+  const maliciousId = "inc-<svg onload=alert(1)>";
+  const match = relatedMatch({
+    incident_id: maliciousId,
+    title: "<img src=x onerror=alert(1)>",
+    reason: "<script>alert(1)</script>",
+    resolution: "<b>untrusted fix</b>",
+    assessment: "unreviewed",
+    recommended_checks: ["<img src=x>"],
+  });
+  const incident = {
+    ...current(),
+    related: {
+      status: "failed",
+      error: "Assistant unavailable",
+      source_version: current().version,
+      matches: [match],
+    },
+  };
+  const ui = workspace(t, async () =>
+    stateResponse({
+      ...fixture,
+      incidents: [incident, previousIncident({ id: maliciousId })],
+    }),
+  );
+  await ready(ui);
+  assert.match(
+    ui.document.querySelector("#related-notice").textContent,
+    /AI review could not finish.*Assistant unavailable/s,
+  );
+  assert.match(
+    ui.document.querySelector("#related-list").textContent,
+    /Needs AI review/,
+  );
+  assert.match(
+    ui.document.querySelector("#related-list").textContent,
+    /<script>alert/,
+  );
+  assert.equal(
+    ui.document.querySelector(
+      "#related-list img, #related-list script, #related-list svg, #related-list b",
+    ),
+    null,
+  );
+  assert.equal(
+    new URL(
+      ui.document.querySelector(".related-ticket-title").href,
+    ).searchParams.get("incident"),
+    maliciousId,
+  );
+  assert.equal(
+    ui.document.querySelector("#check-related").textContent,
+    "Check again",
+  );
+});
+
+test("related cards warn when this ticket or a source ticket changed and show current source status", async (t) => {
+  const match = relatedMatch({
+    source_changed: true,
+    current_status: "investigating",
+  });
+  const incident = {
+    ...current(),
+    related: {
+      status: "complete",
+      source_version: current().version - 1,
+      matches: [match],
+    },
+  };
+  const source = previousIncident({
+    status: "investigating",
+    version: match.source_version + 1,
+  });
+  const ui = workspace(t, async () =>
+    stateResponse({ ...fixture, incidents: [incident, source] }),
+  );
+  await ready(ui);
+  assert.match(
+    ui.document.querySelector("#related-notice").textContent,
+    /This ticket changed since the check/,
+  );
+  assert.match(
+    ui.document.querySelector(".related-card").textContent,
+    /was Resolved; now Investigating/,
+  );
+  assert.match(
+    ui.document.querySelector(".related-card").textContent,
+    /Earlier recorded resolution/,
+  );
+  assert.equal(
+    ui.document.querySelector(".related-card .badge").textContent,
+    "Investigating",
+  );
+});
+
+test("related ticket links select the requested ticket and retain drafts during same-page navigation", async (t) => {
+  const match = relatedMatch();
+  const incident = {
+    ...current(),
+    related: {
+      status: "complete",
+      source_version: current().version,
+      matches: [match],
+    },
+  };
+  const ui = workspace(t, async () =>
+    stateResponse({ ...fixture, incidents: [incident, previousIncident()] }),
+  );
+  await ready(ui);
+  setValue(
+    ui,
+    "#chat-prompt",
+    "Keep this question while I inspect the prior fix.",
+  );
+  setValue(ui, "#update-content", "Keep this timeline draft too.");
+  const link = ui.document.querySelector(".related-ticket-title");
+  assert.equal(link.getAttribute("href"), "/incidents?incident=inc-previous");
+  link.click();
+  assert.equal(
+    ui.document.querySelector("#detail-title").textContent,
+    "Previous checkout outage",
+  );
+  assert.equal(
+    new URL(ui.window.location.href).searchParams.get("incident"),
+    "inc-previous",
+  );
+  assert.equal(ui.document.querySelector("#chat-prompt").value, "");
+  ui.document
+    .querySelector('[data-incident-id="' + current().id + '"]')
+    .click();
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "Keep this question while I inspect the prior fix.",
+  );
+  assert.equal(
+    ui.document.querySelector("#update-content").value,
+    "Keep this timeline draft too.",
+  );
+  const deep = workspace(
+    t,
+    async () =>
+      stateResponse({ ...fixture, incidents: [incident, previousIncident()] }),
+    "/incidents?incident=inc-previous",
+  );
+  await until(
+    () =>
+      deep.document.querySelector("#detail-title").textContent ===
+      "Previous checkout outage",
+  );
+  assert.equal(
+    deep.document
+      .querySelector('[data-incident-id="inc-previous"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+});
+
+test("manual related check uses the shared endpoint and empty completed checks are honest", async (t) => {
+  let snapshot = {
+    ...fixture,
+    incidents: [
+      {
+        ...current(),
+        related: {
+          status: "complete",
+          source_version: current().version,
+          matches: [],
+        },
+      },
+    ],
+  };
+  let call;
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "POST") {
+      call = { path, body: JSON.parse(options.body) };
+      snapshot.incidents[0].related.status = "pending";
+      return response({ incident: snapshot.incidents[0] }, 202);
+    }
+    return stateResponse(snapshot);
+  });
+  await ready(ui);
+  assert.match(
+    ui.document.querySelector("#related-list").textContent,
+    /No similar tickets found in this check/,
+  );
+  ui.document.querySelector("#check-related").click();
+  await until(
+    () =>
+      ui.document.querySelector("#related-status").textContent === "Checking…",
+  );
+  assert.deepEqual(call, {
+    path: "/incidents/api/incidents/" + current().id + "/related",
+    body: {},
+  });
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  snapshot = {
+    ...snapshot,
+    actor: { ...fixture.actor, can_write: false },
+    incidents: [
+      { ...current(), related: { status: "not_checked", matches: [] } },
+    ],
+  };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+});
+
+test("related checks unlock at expiry and a manual retry starts a fresh shared run", async (t) => {
+  const deadline = "2099-01-01T00:00:00+00:00";
+  let incident = {
+    ...current(),
+    related: {
+      status: "pending",
+      source_version: current().version,
+      expires_at: deadline,
+      matches: [],
+    },
+  };
+  let actor = fixture.actor;
+  const posts = [];
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "POST") {
+      posts.push(path);
+      incident = {
+        ...incident,
+        related: {
+          ...incident.related,
+          expires_at: "2100-01-01T00:00:00+00:00",
+        },
+      };
+      return response({ incident }, 202);
+    }
+    return stateResponse({ incidents: [incident], actor });
+  });
+  await ready(ui);
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  assert.equal(
+    ui.document.querySelector("#related-status").textContent,
+    "Checking…",
+  );
+  ui.window.Date.now = () => new Date(deadline).getTime() + 1;
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#check-related").disabled, false);
+  assert.equal(
+    ui.document.querySelector("#check-related").textContent,
+    "Check again",
+  );
+  assert.equal(
+    ui.document.querySelector("#related-status").textContent,
+    "Timed out",
+  );
+  assert.match(
+    ui.document.querySelector("#related-notice").textContent,
+    /did not finish before its deadline.*Check again/s,
+  );
+  actor = { ...fixture.actor, can_write: false };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  actor = fixture.actor;
+  await ui.poll();
+  ui.document.querySelector("#check-related").click();
+  await until(
+    () =>
+      ui.document.querySelector("#related-status").textContent === "Checking…",
+  );
+  assert.deepEqual(posts, [
+    "/incidents/api/incidents/" + current().id + "/related",
+  ]);
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  assert.doesNotMatch(
+    ui.document.querySelector("#related-notice").textContent,
+    /deadline/,
+  );
+});
+
+test("legacy pending related checks without an expiry remain pending", async (t) => {
+  const incident = {
+    ...current(),
+    related: {
+      status: "pending",
+      source_version: current().version,
+      matches: [],
+    },
+  };
+  const ui = workspace(t, async () =>
+    stateResponse({ ...fixture, incidents: [incident] }),
+  );
+  await ready(ui);
+  ui.window.Date.now = () => new Date("2200-01-01T00:00:00+00:00").getTime();
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#check-related").disabled, true);
+  assert.equal(
+    ui.document.querySelector("#related-status").textContent,
+    "Checking…",
+  );
+  assert.doesNotMatch(
+    ui.document.querySelector("#related-notice").textContent,
+    /deadline/,
+  );
 });

@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +15,7 @@ from .auth import MemoryError
 from .benchmarks import Benchmarks
 from .console import ConsoleBridge, ToolCall
 from .incident_assistant import IncidentAssistant
+from .incident_insights import IncidentInsights
 from .incidents import (
     HypothesisReview,
     IncidentChange,
@@ -76,6 +77,8 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     app.state.incidents = incidents
     incident_assistant = IncidentAssistant(incidents, shared_context)
     app.state.incident_assistant = incident_assistant
+    incident_insights = IncidentInsights(incidents, shared_context)
+    app.state.incident_insights = incident_insights
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -208,8 +211,25 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         return {"incidents": incidents.list(), "actor": actor}
 
     @app.post("/incidents/api/incidents", status_code=201)
-    def incident_create(body: IncidentCreate, actor=Depends(incident_writer)):
-        return {"incident": incidents.create(actor, body)}
+    def incident_create(
+        body: IncidentCreate, background_tasks: BackgroundTasks, actor=Depends(incident_writer)
+    ):
+        incident = incidents.create(actor, body)
+        run = incident_insights.prepare_related(actor, incident["id"])
+        if run["candidates"] and shared_context.live:
+            background_tasks.add_task(incident_insights.run_related, run)
+            return {"incident": run["incident"]}
+        return {"incident": incident_insights.run_related(run)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/related", status_code=202)
+    def incident_related(
+        incident_id: str, background_tasks: BackgroundTasks, actor=Depends(incident_writer)
+    ):
+        run = incident_insights.prepare_related(actor, incident_id)
+        if run["candidates"] and shared_context.live:
+            background_tasks.add_task(incident_insights.run_related, run)
+            return {"incident": run["incident"]}
+        return {"incident": incident_insights.run_related(run)}
 
     @app.get("/incidents/api/incidents/{incident_id}")
     def incident_get(incident_id: str, actor=Depends(incident_actor)):

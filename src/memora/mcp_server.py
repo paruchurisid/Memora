@@ -1,9 +1,11 @@
+from threading import Thread
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from .auth import MemoryError
 from .incident_assistant import IncidentAssistant
+from .incident_insights import IncidentInsights
 from .incidents import IncidentChatInput, IncidentCreate, IncidentStore, IncidentUpdate
 from .models import (
     AccessInput,
@@ -27,6 +29,12 @@ def create_mcp(service, user=None, source="stdio", **settings):
 
     incidents = IncidentStore(service.storage.directory / "incidents.json")
     incident_provider = None
+
+    def get_incident_provider():
+        nonlocal incident_provider
+        if incident_provider is None:
+            incident_provider = SharedContext()
+        return incident_provider
 
     def actor():
         if user is not None:
@@ -409,18 +417,24 @@ def create_mcp(service, user=None, source="stdio", **settings):
         owner: str | None = None,
     ) -> dict[str, Any]:
         """Open a software incident. A person confirms subsequent status and resolution changes."""
-        return {
-            "incident": incidents.create(
-                incident_actor(),
-                IncidentCreate(
-                    title=title,
-                    summary=summary,
-                    affected_service=affected_service,
-                    severity=severity,
-                    owner=owner,
-                ),
-            )
-        }
+        identity = incident_actor()
+        incident = incidents.create(
+            identity,
+            IncidentCreate(
+                title=title,
+                summary=summary,
+                affected_service=affected_service,
+                severity=severity,
+                owner=owner,
+            ),
+        )
+        provider = get_incident_provider()
+        insights = IncidentInsights(incidents, provider)
+        run = insights.prepare_related(identity, incident["id"])
+        if run["candidates"] and provider.live:
+            Thread(target=insights.run_related, args=(run,), daemon=True).start()
+            return {"incident": run["incident"]}
+        return {"incident": insights.run_related(run)}
 
     @server.tool(name="incident.update")
     def incident_update(
@@ -456,16 +470,39 @@ def create_mcp(service, user=None, source="stdio", **settings):
         Uses this incident's evidence and earlier AI conversation only. Does not execute actions
         or change status. Supply an idempotency_key to retrieve a completed retry safely.
         """
-        nonlocal incident_provider
         identity = incident_actor()
         if not identity["can_write"]:
             raise MemoryError("Viewer identities cannot ask the incident AI", 403)
-        if incident_provider is None:
-            incident_provider = SharedContext()
-        return IncidentAssistant(incidents, incident_provider).chat(
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
             identity,
             incident_id,
             IncidentChatInput(prompt=prompt, idempotency_key=idempotency_key),
+        )
+
+    @server.tool(name="incident.catch_up")
+    def incident_catch_up(incident_id: str, idempotency_key: str | None = None) -> dict[str, Any]:
+        """Create a shared, cited incident handoff: facts, hypotheses, attempted checks, and next steps."""
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Catch me up on this incident.",
+                purpose="catch_up",
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    @server.tool(name="incident.related")
+    def incident_related(incident_id: str) -> dict[str, Any]:
+        """Review similar open and resolved tickets, earlier fixes, and possible recurrence risks."""
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot start an AI review", 403)
+        return IncidentInsights(incidents, get_incident_provider()).check_related(
+            identity, incident_id
         )
 
     return server
