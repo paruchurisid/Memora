@@ -46,6 +46,59 @@ uv run memora serve --host 0.0.0.0 --public-url http://YOUR-LAN-IP:8000
 
 Use **Invite team** to copy that URL. Every teammate opens it in their own browser and chooses a name. Eight browsers create eight independent participants feeding the same graph; they do not need eight servers. Separate tabs in one browser share its identity and owned chat tabs. Shared notes enter everyone's assistant context; private history is excluded. This is a single-server local demo, without separate team rooms or account sign-in. Older two-chat data is preserved during the schema migration.
 
+## Conversation library
+
+Use **Save current chat** to archive a snapshot, or open **Conversation library →
+Import transcript** to paste a conversation from another tool. Archives persist in
+the existing local `data/shared_context.json` workspace. Browse by project, topic,
+tags, and sharing scope, sort by title or recency, or search the full transcript.
+Select an archive to read its overview alongside the original text. The configured
+AI model generates a summary and suggests a title and category. If unavailable,
+the archive uses labeled excerpts and keyword categorization. Long transcripts
+are summarized from their beginning and end with a visible omission notice;
+the full original remains available. Categories can be corrected manually.
+
+Every archive starts private to the owning browser session. **Share overview and
+transcript with team** explicitly shares the entire snapshot with joined browsers;
+**Make private** revokes future library access. Private archives are excluded from
+other browsers' search results and detail endpoints. Archives do not enter the
+assistant's shared context automatically. Live **Share notes** remains a separate
+opt-in feature. Saving captures the chat at that moment; later turns do not change
+the archive. Company accounts, project membership, and automatic OpenCode capture
+are not yet implemented; this remains a single-workspace local demo.
+
+### User notes and organization choices
+
+Open a saved conversation and use **User notes → Your note → Add note** to add
+your own observations alongside its generated overview. Any joined reader of a
+shared archive can contribute a note; authors can edit/delete their own notes.
+Notes show the author's name and update time, are searchable, and follow the
+archive's privacy setting. They do not replace its AI overview or original chat.
+
+The optional **Color-code AI summaries and user notes** checkbox uses light red for
+AI summaries and light blue for human notes. Transcript excerpts remain neutral.
+Turning colors off preserves source labels; the setting is remembered in that
+browser. Save/import and organization editing offer dropdowns for existing
+projects and categories, with **Create new** for deliberate additions. Choices
+include only accessible archives and standard categories. Capitalization and
+extra whitespace reuse an accessible existing name instead of creating a variant.
+
+### Shared collections
+
+In **Conversation library**, use **New collection** to create a folder visible to
+everyone who joins the workspace. Teammates can contribute to the same collection:
+open **All conversations**, select a shared chat, choose **Add to collection**, and
+click **Add chat**. Each chat keeps its own author, overview, and full transcript.
+A chat can belong to multiple collections; project/category/tag metadata stays
+independent. Existing project labels are not automatically converted to folders.
+
+Private archives cannot be added. The owner must explicitly share the overview
+and transcript first. Making an archive private removes it from every collection;
+sharing it again does not silently restore those memberships. **Remove** removes
+the collection entry without deleting the original chat. All joined participants
+can organize already shared chats, but only the original owner can edit the chat's
+metadata or sharing setting. Collections and membership persist across restarts.
+
 ## Developer interfaces
 
 For the authenticated memory API and MCP transports, initialize workspace identities once and start Memora:

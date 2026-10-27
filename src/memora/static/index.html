@@ -36,6 +36,149 @@
       role="status"
       aria-live="polite"
     ></div>
+    <nav class="library-nav" aria-label="Workspace views">
+      <button id="view-workspace" class="quiet-button" aria-pressed="true">
+        Live workspace
+      </button>
+      <button id="view-library" class="quiet-button" aria-pressed="false">
+        Conversation library
+      </button>
+      <button id="archive-chat" class="quiet-button">Save current chat</button>
+    </nav>
+    <section
+      id="conversation-library"
+      class="library"
+      hidden
+      aria-label="Conversation library"
+    >
+      <div class="library-heading">
+        <div>
+          <span class="eyebrow">YOUR TEAM’S KNOWLEDGE</span>
+          <h1>Conversation library</h1>
+          <p>
+            Find what was tried, revisit the source, and carry the work forward.
+          </p>
+        </div>
+        <button id="import-chat" class="send-button">Import transcript</button>
+      </div>
+      <p class="library-privacy">
+        Private conversations stay private. Sharing an archive gives the team
+        access to both its overview and full transcript.
+      </p>
+      <label class="note-color-toggle"
+        ><input id="note-colors-toggle" type="checkbox" checked /> Color-code AI
+        summaries and user notes
+        <small>Source labels stay visible when colors are off.</small></label
+      >
+      <section class="library-collections" aria-label="Shared collections">
+        <div class="collection-heading">
+          <div>
+            <h2>Shared collections</h2>
+            <p>
+              Folders everyone in this workspace can contribute shared chats to.
+            </p>
+          </div>
+          <button id="new-collection" class="quiet-button">
+            New collection
+          </button>
+        </div>
+        <form id="collection-create-form" hidden>
+          <label for="collection-name">Collection name</label
+          ><input
+            id="collection-name"
+            maxlength="80"
+            required
+            placeholder="For example, Login bugs"
+          />
+          <button class="send-button" id="collection-create-submit">
+            Create collection</button
+          ><button
+            type="button"
+            class="quiet-button"
+            id="collection-create-cancel"
+          >
+            Cancel
+          </button>
+          <p id="collection-create-error" role="alert"></p>
+        </form>
+        <div id="library-collections" class="collection-list"></div>
+        <p id="collection-context">
+          All accessible conversations, including your private archives.
+        </p>
+      </section>
+      <div class="library-controls">
+        <input
+          id="library-search"
+          type="search"
+          placeholder="Search summaries and full transcripts…"
+          aria-label="Search library"
+        />
+        <select id="library-project" aria-label="Filter by project">
+          <option value="">All projects</option>
+        </select>
+        <select id="library-category" aria-label="Filter by category">
+          <option value="">All categories</option>
+        </select>
+        <select id="library-scope" aria-label="Filter by sharing">
+          <option value="">All accessible conversations</option>
+          <option value="mine">My conversations</option>
+          <option value="team">Shared with team</option>
+          <option value="private">Private</option>
+        </select>
+        <select id="library-sort" aria-label="Sort conversations">
+          <option value="recent">Recently updated</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </div>
+      <p id="library-status" role="status" aria-live="polite"></p>
+      <div class="library-layout">
+        <div id="library-records" class="library-records"></div>
+        <article id="library-detail" class="library-detail">
+          <p>Select a conversation to read its overview and transcript.</p>
+        </article>
+      </div>
+    </section>
+    <dialog id="archive-dialog" aria-labelledby="archive-title">
+      <form id="archive-form">
+        <span class="eyebrow">KEEP THE CONTEXT</span>
+        <h2 id="archive-title">Save conversation</h2>
+        <label for="archive-name">Title</label
+        ><input
+          id="archive-name"
+          maxlength="120"
+          placeholder="For example, Investigating a failing build"
+        />
+        <div id="archive-organization"></div>
+        <label for="archive-tags">Tags, separated by commas</label
+        ><input id="archive-tags" placeholder="build, frontend" />
+        <div id="archive-import-fields" hidden>
+          <label for="archive-source">Source tool</label
+          ><input
+            id="archive-source"
+            maxlength="80"
+            placeholder="ChatGPT, Claude, OpenCode…"
+          /><label for="archive-transcript">Paste the full transcript</label
+          ><textarea
+            id="archive-transcript"
+            rows="10"
+            maxlength="100000"
+          ></textarea>
+        </div>
+        <p>
+          Saved privately. Your configured model suggests a summary and topic;
+          excerpts are used if it is unavailable. You can edit the organization
+          afterward. Saving creates a snapshot of the conversation.
+        </p>
+        <p id="archive-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="archive-cancel" type="button" class="quiet-button">
+            Cancel</button
+          ><button id="archive-submit" class="send-button">
+            Save privately
+          </button>
+        </div>
+      </form>
+    </dialog>
     <main class="workspace">
       <section class="chat-panel" aria-label="Your conversations">
         <div class="chat-toolbar">
@@ -197,5 +340,6 @@
       </div>
     </dialog>
     <script type="module" src="/assets/shared-app.js"></script>
+    <script type="module" src="/assets/library.js"></script>
   </body>
 </html>

@@ -2,6 +2,28 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## User notes and organization choices (2026-10-27)
+
+- Added human-authored notes with contributor attribution, edit/delete controls, and inherited archive visibility. Notes remain separate from generated summaries and source transcripts, and are included in authorized search.
+- Added optional light red AI / light blue human color coding with persistent browser preference and source labels that remain readable with colors disabled. Extractive fallback text remains distinctly labeled.
+- Added reusable project/category selection on save/import and edit. Choices are permission filtered and independent of current search results; new-name entry is explicit and case/whitespace variants reuse existing accessible names.
+- Validation: **21 targeted backend tests and 13 frontend tests passed**. Coverage includes note author permissions, private search isolation, revocation, persistence, color toggles, safe imported text, dropdown reuse, and explicit new names.
+
+## Shared conversation collections (2026-10-22)
+
+- Added shared collection creation, folder browsing/filtering, and add/remove controls for already shared chats. Any joined teammate can contribute to another teammate's collection while source editing remains owner-only.
+- Private records cannot enter collections. Revocation atomically removes their memberships, and re-sharing requires explicit re-addition. Collection removal preserves source transcripts.
+- Added cross-browser integration coverage for two authors contributing to one collection, private-ID spoofing, persistence, count isolation, revocation, and duplicate additions; frontend coverage checks collection creation, filtering, contributions, private guards, and safe names.
+
+## Conversation library (2026-10-08)
+
+- Integrated a conversation library with the existing demo. Save current chat captures an immutable transcript snapshot; import accepts pasted text from outside AI tools.
+- Summaries and category suggestions use the configured model, with labeled local excerpts/keyword categories on model failure. Long inputs disclose omitted middle content while preserving the complete transcript.
+- Projects, categories, and tags are editable. Search covers authorized summaries and raw transcripts; filters support project, category, ownership, and sharing scope.
+- Every archive starts private to its browser session. Sharing publishes summary and raw chat together, and revocation removes future read/search access. Archives do not enter assistant context automatically.
+- Validation: **18 targeted backend tests and 8 frontend tests passed**, including cross-browser privacy, direct-ID spoofing, revocation, persistence, source snapshots, model-context isolation, and stored-markup safety.
+- Remaining scope: company sign-in/project memberships, automatic external-tool capture, and broader empirical summary/retrieval quality evaluation. OpenCode integration is optional for this iteration.
+
 ## Shared workspace rebuild (2026-09-26)
 
 - Replaced the primary browser surface with two independent local chats surrounding the shared context graph. Generic participant names are editable; each chat has its own share control.
