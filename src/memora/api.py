@@ -17,6 +17,8 @@ from .console import ConsoleBridge, ToolCall
 from .incident_assistant import IncidentAssistant
 from .incident_insights import IncidentInsights
 from .incidents import (
+    FixAttemptChange,
+    FixAttemptInput,
     HypothesisReview,
     IncidentChange,
     IncidentChatInput,
@@ -238,6 +240,19 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     @app.post("/incidents/api/incidents/{incident_id}/updates", status_code=201)
     def incident_update(incident_id: str, body: IncidentUpdate, actor=Depends(incident_writer)):
         return {"incident": incidents.add_update(actor, incident_id, body)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/attempts", status_code=201)
+    def incident_attempt(incident_id: str, body: FixAttemptInput, actor=Depends(incident_writer)):
+        return {"incident": incidents.add_attempt(actor, incident_id, body)}
+
+    @app.patch("/incidents/api/incidents/{incident_id}/attempts/{attempt_id}")
+    def incident_attempt_result(
+        incident_id: str,
+        attempt_id: str,
+        body: FixAttemptChange,
+        actor=Depends(incident_writer),
+    ):
+        return {"incident": incidents.change_attempt(actor, incident_id, attempt_id, body)}
 
     @app.patch("/incidents/api/incidents/{incident_id}")
     def incident_change(incident_id: str, body: IncidentChange, actor=Depends(incident_writer)):

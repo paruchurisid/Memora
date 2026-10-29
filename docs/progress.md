@@ -2,6 +2,14 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## Investigation guidance and fix outcomes (2026-10-29)
+
+- Added Suggest next steps and Compare this fix as shared, attributed AI exchanges with canonical server instructions. Suggested checks consider reviewed hypotheses and recorded outcomes; a selected earlier fix is evaluated against current evidence and historical snapshot warnings.
+- Added structured fix attempts with not-tested, worked, failed, and temporary outcomes. People report tested results; agents can propose untested actions. Outcome changes retain prior timeline entries, require the current incident version, and are blocked until a resolved ticket is reopened.
+- Existing free-form action entries remain available without inferred outcomes. Attempt records and contextual AI replies persist in the existing incident file; they do not execute fixes, change status automatically, or import private conversations.
+- Added attempt HTTP routes and `incident.attempt`, `incident.next_steps`, and `incident.compare_fix` MCP tools. MCP now exposes 32 tools; outcome confirmation remains a human browser action.
+- Verification: **282 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 52 frontend tests passed**. Changed-file Ruff/format, frontend syntax/Prettier, strict documentation build, and documentation artifact checks passed. Disposable local Ollama requests saved both guidance types without changing incident decisions or attempt outcomes. Long-context and interrupted-reply retries have regression coverage. The code knowledge graph was updated. Browser policy prevented visual review; model-generated guidance still requires checking against its linked sources.
+
 ## Catch-up and related tickets (2026-10-21)
 
 - Added a shared Catch me up action with canonical handoff sections, cited context, and preservation of unsent custom questions.
@@ -80,7 +88,7 @@ Reviewed branch snapshots can be published through `memory.publish` by a workspa
 
 ## Working surface
 
-The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 29 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
+The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 32 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
 
 ## Remaining limitations
 

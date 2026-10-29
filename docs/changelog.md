@@ -2,6 +2,13 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-10-29 — Investigation guidance and fix outcomes
+
+- Added Suggest next steps to the shared ticket AI, with evidence-backed checks informed by reviewed hypotheses and prior attempt outcomes.
+- Added structured fix attempts for not-tested, worked, failed, and temporary outcomes, with human-confirmed results, retained timeline history, and version checks.
+- Added Compare this fix for a selected AI-reviewed related ticket, highlighting matching evidence, important differences, historical snapshots, and checks before reuse.
+- Added attempt HTTP endpoints and the `incident.attempt`, `incident.next_steps`, and `incident.compare_fix` MCP tools. Suggestions remain shared AI guidance; confirmed outcomes and incident decisions remain human actions.
+
 ## 2026-10-21 — Catch-up and related incidents
 
 - Added Catch me up for shared handoffs covering facts, hypotheses, attempted checks, ruled-out ideas, and next steps while preserving drafted questions.

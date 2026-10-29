@@ -19,6 +19,12 @@
     resolution: "Resolution",
     review: "Review",
   };
+  const outcomes = {
+    not_tested: "Not tested",
+    worked: "Worked",
+    failed: "Failed",
+    temporary: "Helped temporarily",
+  };
   let state = { incidents: [], actor: null };
   let selectedId = null;
   const requestedIncidentId = new URLSearchParams(window.location.search).get(
@@ -43,9 +49,12 @@
   const drafts = new Map();
   const reviews = new Map();
   const chatAttempts = new Map();
+  const chatRequests = new Map();
+  const attemptDrafts = new Map();
   const chatErrors = new Map();
   let chatSignature = "";
   let relatedSignature = "";
+  let attemptSignature = "";
   const syncFailure =
     "Could not refresh incidents. Your drafts are kept; check your connection or use Refresh.";
   const selected = () =>
@@ -174,12 +183,16 @@
       confirmed: $("#confirm-resolution").checked,
       resolveOpen: $("#resolve-details").open,
       chatPrompt: $("#chat-prompt").value,
+      attemptAction: $("#attempt-action").value,
+      attemptOutcome: $("#attempt-outcome").value,
+      attemptResult: $("#attempt-result").value,
       manageDirty,
       resolveDirty,
       manageVersion,
       resolveVersion,
     });
     captureReviews();
+    captureAttemptDrafts();
   }
   function captureReviews() {
     for (const form of document.querySelectorAll(".review-form")) {
@@ -195,6 +208,9 @@
     $("#update-content").value = draft?.content || "";
     $("#update-source").value = draft?.source || "";
     $("#chat-prompt").value = draft?.chatPrompt || "";
+    $("#attempt-action").value = draft?.attemptAction || "";
+    $("#attempt-outcome").value = draft?.attemptOutcome || "not_tested";
+    $("#attempt-result").value = draft?.attemptResult || "";
     manageDirty = !!draft?.manageDirty;
     resolveDirty = !!draft?.resolveDirty;
     manageVersion = draft?.manageVersion ?? incident.version;
@@ -208,6 +224,137 @@
     $("#resolution").value = draft?.resolution ?? incident.resolution ?? "";
     $("#confirm-resolution").checked = !!draft?.confirmed;
     $("#resolve-details").open = !!draft?.resolveOpen;
+  }
+  function captureAttemptDrafts() {
+    for (const form of document.querySelectorAll(".attempt-outcome-form")) {
+      const key = `${renderedId}:${form.dataset.attemptId}`;
+      if (form.dataset.dirty !== "true") {
+        attemptDrafts.delete(key);
+        continue;
+      }
+      attemptDrafts.set(key, {
+        outcome: form.querySelector("select").value,
+        result: form.querySelector("textarea").value,
+        version: Number(form.dataset.version),
+      });
+    }
+  }
+  function attemptMode() {
+    const tested = $("#attempt-outcome").value !== "not_tested";
+    $("#attempt-result").required = tested;
+    $("#attempt-result-requirement").textContent = tested
+      ? "required for tested outcomes"
+      : "optional";
+  }
+  function renderAttempts(incident) {
+    const attempts = incident.attempts || [];
+    const signature = JSON.stringify([
+      incident.id,
+      incident.version,
+      attempts,
+      canManage(),
+    ]);
+    if (signature === attemptSignature) return;
+    captureAttemptDrafts();
+    attemptSignature = signature;
+    const focused = document.activeElement;
+    const activeId = focused?.closest(".attempt-outcome-form")?.dataset
+      .attemptId;
+    const field = focused?.tagName?.toLowerCase();
+    const selectionStart = focused?.selectionStart;
+    const selectionEnd = focused?.selectionEnd;
+    const list = $("#attempt-list");
+    list.replaceChildren();
+    $("#attempt-count").textContent = attempts.length;
+    if (!attempts.length)
+      list.append(
+        element(
+          "p",
+          "empty-state",
+          "No attempts recorded yet. Save a proposed action or record something the team has already tried.",
+        ),
+      );
+    for (const attempt of [...attempts].reverse()) {
+      const card = element("article", "attempt-card");
+      const meta = element("div", "attempt-meta");
+      meta.append(
+        badge(
+          outcomes[attempt.outcome] || "Not tested",
+          `attempt-${attempt.outcome}`,
+        ),
+        element(
+          "span",
+          "muted",
+          `Added by ${authorText(attempt.author)} · ${dateText(attempt.created_at)}`,
+        ),
+      );
+      card.append(meta, element("p", "attempt-action", attempt.action));
+      if (attempt.result)
+        card.append(element("p", "attempt-result", attempt.result));
+      const latest = [...(attempt.source_update_ids || [])]
+        .reverse()
+        .map((id) => incident.updates.find((update) => update.id === id))
+        .find(Boolean);
+      if (latest && latest.id !== attempt.source_update_ids?.[0])
+        card.append(
+          element(
+            "p",
+            "muted",
+            `Latest outcome recorded by ${authorText(latest.author)} · ${dateText(latest.created_at)}`,
+          ),
+        );
+      card.append(sourceLinks(attempt, incident));
+      if (canManage() && incident.status !== "resolved") {
+        const key = `${incident.id}:${attempt.id}`;
+        const saved = attemptDrafts.get(key);
+        const form = element("form", "attempt-outcome-form");
+        form.dataset.attemptId = attempt.id;
+        form.dataset.version = saved?.version ?? incident.version;
+        form.dataset.dirty = saved ? "true" : "false";
+        const outcome = element("select");
+        outcome.id = `outcome-${encodeURIComponent(String(attempt.id))}`;
+        const label = element("label", "", "Record outcome");
+        label.htmlFor = outcome.id;
+        for (const [value, text] of Object.entries(outcomes)) {
+          const option = element("option", "", text);
+          option.value = value;
+          outcome.append(option);
+        }
+        outcome.value = saved?.outcome || attempt.outcome;
+        const result = element("textarea");
+        result.id = `result-${encodeURIComponent(String(attempt.id))}`;
+        result.rows = 2;
+        result.maxLength = 4000;
+        result.placeholder = "What happened, and how did you verify it?";
+        result.value = saved?.result ?? attempt.result ?? "";
+        result.required = outcome.value !== "not_tested";
+        const resultLabel = element("label", "", "Result and verification");
+        resultLabel.htmlFor = result.id;
+        const save = element("button", "quiet-button", "Save outcome");
+        save.type = "submit";
+        form.append(label, outcome, resultLabel, result, save);
+        form.addEventListener("input", () => {
+          form.dataset.dirty = "true";
+        });
+        form.addEventListener("change", () => {
+          form.dataset.dirty = "true";
+          result.required = outcome.value !== "not_tested";
+        });
+        form.addEventListener("submit", recordAttemptOutcome);
+        card.append(form);
+      }
+      list.append(card);
+    }
+    if (activeId && field) {
+      const input = [...list.querySelectorAll(".attempt-outcome-form")]
+        .find((form) => form.dataset.attemptId === activeId)
+        ?.querySelector(field);
+      if (input) {
+        input.focus({ preventScroll: true });
+        if (typeof selectionStart === "number" && input.setSelectionRange)
+          input.setSelectionRange(selectionStart, selectionEnd);
+      }
+    }
   }
   function fillSources(incident, chosen) {
     const input = $("#update-sources");
@@ -819,6 +966,19 @@
         evidence.append(link);
       }
       if (evidence.childNodes.length) card.append(evidence);
+      if (related.status === "complete" && assessment !== "unreviewed") {
+        const compare = element(
+          "button",
+          "quiet-button compare-fix",
+          "Compare this fix",
+        );
+        compare.type = "button";
+        compare.dataset.relatedId = match.incident_id;
+        compare.addEventListener("click", (event) =>
+          askTicketAI(event, "compare_fix", match.incident_id),
+        );
+        card.append(compare);
+      }
       list.append(card);
     }
   }
@@ -844,6 +1004,7 @@
         response: "",
         status: "pending",
         purpose: ownStream.purpose,
+        related_incident_id: ownStream.relatedId,
         created_at: ownStream.createdAt,
       });
     const signature = JSON.stringify([
@@ -894,17 +1055,29 @@
       const time = element("time", "", dateText(turn.created_at));
       time.dateTime = turn.created_at || "";
       attribution.append(element("strong", "", authorText(turn.author)), time);
-      if (turn.purpose === "catch_up") attribution.append(badge("Catch-up"));
+      const purposeLabels = {
+        catch_up: "Catch-up",
+        next_steps: "Next steps",
+        compare_fix: "Fix comparison",
+      };
+      if (purposeLabels[turn.purpose])
+        attribution.append(badge(purposeLabels[turn.purpose]));
       if (turn.author?.kind === "agent") attribution.append(badge("AI agent"));
+      const comparisonId =
+        turn.related_incident_id || turn.context_related_ids?.[0];
+      const comparisonTitle = state.incidents.find(
+        (ticket) => ticket.id === comparisonId,
+      )?.title;
+      const promptLabels = {
+        catch_up: "Catch me up on this incident.",
+        next_steps: "What should we try next?",
+        compare_fix: comparisonTitle
+          ? `Compare this incident with ${comparisonTitle}.`
+          : "Compare the earlier findings and fix with this incident.",
+      };
       prompt.append(
         attribution,
-        element(
-          "p",
-          "chat-message",
-          turn.purpose === "catch_up"
-            ? "Catch me up on this incident."
-            : turn.prompt,
-        ),
+        element("p", "chat-message", promptLabels[turn.purpose] || turn.prompt),
       );
       const reply = element("div", "chat-bubble chat-assistant-bubble");
       const replyHeader = element("div", "chat-attribution");
@@ -1052,26 +1225,43 @@
       if (reader.cancel) await reader.cancel().catch(() => {});
     }
   }
-  async function askTicketAI(event, purpose = "chat") {
+  async function askTicketAI(event, purpose = "chat", relatedId = null) {
     event.preventDefault();
-    const catchUp = purpose === "catch_up";
+    const contextual = purpose !== "chat";
     if (
       actionLocked() ||
       !canWrite() ||
-      (!catchUp && !event.currentTarget.reportValidity())
+      (!contextual && !event.currentTarget.reportValidity())
     )
       return;
     const incident = selected();
     if (!incident || activeChatPending(incident)) return;
-    const prompt = catchUp
-      ? "Catch me up on this incident."
+    if (
+      purpose === "compare_fix" &&
+      (incident.related?.status !== "complete" ||
+        !(incident.related.matches || []).some(
+          (match) =>
+            match.incident_id === relatedId &&
+            match.assessment &&
+            match.assessment !== "unreviewed",
+        ))
+    )
+      return;
+    const contextualPrompts = {
+      catch_up: "Catch me up on this incident.",
+      next_steps: "What should we try next?",
+      compare_fix: "Compare the earlier findings and fix with this incident.",
+    };
+    const prompt = contextual
+      ? contextualPrompts[purpose]
       : $("#chat-prompt").value.trim();
     if (!prompt) {
       chatErrors.set(incident.id, "Enter a question for the ticket AI.");
       render();
       return;
     }
-    const previous = chatAttempts.get(incident.id);
+    const requestKey = JSON.stringify([incident.id, purpose, relatedId]);
+    const previous = chatRequests.get(requestKey);
     const key =
       previous?.uncertain &&
       previous.prompt === prompt &&
@@ -1083,19 +1273,23 @@
               .map((byte) => byte.toString(16).padStart(2, "0"))
               .join("");
     const attempt = {
+      incidentId: incident.id,
       key,
       prompt,
       purpose,
+      relatedId,
       uncertain: true,
       turnId: null,
       partial: "",
     };
     chatAttempts.set(incident.id, attempt);
+    chatRequests.set(requestKey, attempt);
     chatErrors.delete(incident.id);
     streaming = {
       incidentId: incident.id,
       prompt,
       purpose,
+      relatedId,
       key,
       phase: "connecting",
       turnId: null,
@@ -1118,7 +1312,8 @@
           body: JSON.stringify({
             prompt,
             idempotency_key: key,
-            ...(catchUp ? { purpose: "catch_up" } : {}),
+            ...(contextual ? { purpose } : {}),
+            ...(relatedId ? { related_incident_id: relatedId } : {}),
           }),
         },
       );
@@ -1157,8 +1352,9 @@
           terminal = true;
           attempt.uncertain = false;
           streaming = null;
-          if (!catchUp) $("#chat-prompt").value = "";
+          if (!contextual) $("#chat-prompt").value = "";
           chatAttempts.delete(incident.id);
+          chatRequests.delete(requestKey);
           chatErrors.delete(incident.id);
           acceptChatIncident(message.incident);
           return true;
@@ -1222,6 +1418,36 @@
     $("#catch-up").disabled = !canWrite() || actionLocked() || !!pending;
     $("#catch-up").textContent =
       streaming?.purpose === "catch_up" ? "Catching up…" : "Catch me up";
+    $("#next-steps").disabled = !canWrite() || actionLocked() || !!pending;
+    $("#next-steps").textContent =
+      streaming?.purpose === "next_steps"
+        ? "Finding next steps…"
+        : "Suggest next steps";
+    for (const button of document.querySelectorAll(".compare-fix")) {
+      button.disabled = !canWrite() || actionLocked() || !!pending;
+      button.textContent =
+        streaming?.purpose === "compare_fix" &&
+        streaming.relatedId === button.dataset.relatedId
+          ? "Comparing…"
+          : "Compare this fix";
+    }
+    for (const id of ["attempt-action", "attempt-result", "add-attempt"])
+      $(`#${id}`).disabled = !writable;
+    $("#attempt-outcome").disabled = !writable || !canManage();
+    if (!canManage()) $("#attempt-outcome").value = "not_tested";
+    $("#attempt-help").textContent =
+      incident.status === "resolved"
+        ? "Reopen this incident to record another attempt."
+        : !canWrite()
+          ? "Read access: you can follow the team's attempts."
+          : !canManage()
+            ? "Agents can suggest untested actions. A team member records outcomes."
+            : "People record outcomes after checking the result.";
+    attemptMode();
+    for (const input of document.querySelectorAll(
+      ".attempt-outcome-form select, .attempt-outcome-form textarea, .attempt-outcome-form button",
+    ))
+      input.disabled = !writable || !canManage();
     $("#check-related").disabled =
       !canWrite() || actionLocked() || activeRelatedPending(incident);
     const attempt = chatAttempts.get(incident.id);
@@ -1250,6 +1476,7 @@
     if (switched) {
       captureDraft();
       $("#hypotheses").replaceChildren();
+      $("#attempt-list").replaceChildren();
       renderedId = incident.id;
       restoreDraft(incident);
     }
@@ -1289,9 +1516,10 @@
       renderBrief(incident);
       renderHypotheses(incident);
     }
-    renderControls(incident);
+    renderAttempts(incident);
     renderChat(incident);
     renderRelated(incident);
+    renderControls(incident);
     for (const button of document.querySelectorAll(".review-actions button"))
       button.disabled = actionLocked();
   }
@@ -1315,16 +1543,19 @@
       captureDraft();
       state = next;
       for (const incident of state.incidents) {
-        const attempt = chatAttempts.get(incident.id);
-        if (!attempt) continue;
-        const turn = (incident.chat || []).find(
-          (entry) =>
-            entry.id === attempt.turnId ||
-            entry.idempotency_key === attempt.key,
-        );
-        if (turn) {
-          attempt.turnId = turn.id;
-          if (turn.status === "failed") attempt.uncertain = false;
+        // Retain transport retries per action, including actions used before the
+        // latest request. A saved failure must not replay on the next retry.
+        for (const attempt of chatRequests.values()) {
+          if (attempt.incidentId !== incident.id) continue;
+          const turn = (incident.chat || []).find(
+            (entry) =>
+              entry.id === attempt.turnId ||
+              entry.idempotency_key === attempt.key,
+          );
+          if (turn) {
+            attempt.turnId = turn.id;
+            if (turn.status === "failed") attempt.uncertain = false;
+          }
         }
       }
       loaded = true;
@@ -1362,6 +1593,11 @@
           if (key.startsWith(`${selectedId}:`))
             draft.version = selected().version;
         for (const form of document.querySelectorAll(".review-form"))
+          form.dataset.version = selected().version;
+        for (const [key, draft] of attemptDrafts)
+          if (key.startsWith(`${selectedId}:`))
+            draft.version = selected().version;
+        for (const form of document.querySelectorAll(".attempt-outcome-form"))
           form.dataset.version = selected().version;
       }
       $("#join-dialog").close();
@@ -1463,6 +1699,32 @@
       },
     );
   }
+  async function recordAttemptOutcome(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (
+      !form.reportValidity() ||
+      !canManage() ||
+      selected()?.status === "resolved"
+    )
+      return;
+    const id = selectedId;
+    const attemptId = form.dataset.attemptId;
+    await mutate(
+      `/incidents/api/incidents/${encodeURIComponent(id)}/attempts/${encodeURIComponent(attemptId)}`,
+      "PATCH",
+      {
+        expected_version: Number(form.dataset.version),
+        outcome: form.querySelector("select").value,
+        result: form.querySelector("textarea").value.trim() || null,
+      },
+      () => {
+        form.dataset.dirty = "false";
+        attemptDrafts.delete(`${id}:${attemptId}`);
+        showStatus("Attempt outcome recorded in the shared investigation.");
+      },
+    );
+  }
 
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[data-incident-link]");
@@ -1526,6 +1788,33 @@
   $("#catch-up").addEventListener("click", (event) =>
     askTicketAI(event, "catch_up"),
   );
+  $("#next-steps").addEventListener("click", (event) =>
+    askTicketAI(event, "next_steps"),
+  );
+  $("#attempt-outcome").addEventListener("change", attemptMode);
+  $("#attempt-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (
+      !event.currentTarget.reportValidity() ||
+      !canWrite() ||
+      selected()?.status === "resolved"
+    )
+      return;
+    await mutate(
+      `/incidents/api/incidents/${encodeURIComponent(selectedId)}/attempts`,
+      "POST",
+      {
+        action: $("#attempt-action").value.trim(),
+        outcome: canManage() ? $("#attempt-outcome").value : "not_tested",
+        result: $("#attempt-result").value.trim() || null,
+      },
+      () => {
+        $("#attempt-form").reset();
+        attemptMode();
+        showStatus("Attempt saved for everyone on this ticket.");
+      },
+    );
+  });
   $("#chat-prompt").addEventListener("input", () => {
     if (selected()) renderControls(selected());
   });

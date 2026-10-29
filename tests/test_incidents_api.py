@@ -557,3 +557,263 @@ def test_mcp_incident_tools_share_rest_state_and_keep_agent_permissions(human, s
     assert call("incident.list", as_viewer=True)["structuredContent"]["incidents"] == [incident]
     with service.storage.transaction() as state:
         assert state["events"] == {}
+
+
+def test_fix_attempt_outcomes_are_shared_versioned_and_persisted(human, incident_app, service):
+    incident = create(human)
+    path = f"/incidents/api/incidents/{incident['id']}"
+    response = human.post(path + "/attempts", json={"action": "Restart the checkout worker"})
+    assert response.status_code == 201, response.text
+    incident = response.json()["incident"]
+    attempt = incident["attempts"][0]
+    assert attempt["outcome"] == "not_tested"
+    assert attempt["author"]["kind"] == "human"
+    assert attempt["author"]["name"] == "On-call engineer"
+    original_action = incident["updates"][-1]
+    assert attempt["source_update_ids"] == [original_action["id"]]
+    result_path = path + f"/attempts/{attempt['id']}"
+    outcome = {
+        "expected_version": incident["version"],
+        "outcome": "temporary",
+        "result": "Errors stopped for 15 minutes, then returned while the pool filled.",
+    }
+    # Another responder's evidence makes the earlier version stale.
+    incident = add(human, incident, "evidence", "The connection count is increasing again.")
+    assert human.patch(result_path, json=outcome).status_code == 409
+    outcome["expected_version"] = incident["version"]
+    changed = human.patch(result_path, json=outcome)
+    assert changed.status_code == 200, changed.text
+    incident = changed.json()["incident"]
+    assert incident["attempts"][0]["outcome"] == "temporary"
+    assert incident["attempts"][0]["result"] == outcome["result"]
+    assert original_action in incident["updates"]
+    assert incident["updates"][-1]["source_update_ids"] == [original_action["id"]]
+    assert incident["status"] == "investigating"
+
+    with closing(TestClient(incident_app)) as teammate:
+        assert (
+            teammate.post("/shared-context/api/join", json={"name": "Relief engineer"}).status_code
+            == 201
+        )
+        assert teammate.get(path).json()["incident"] == incident
+    with TestClient(create_app(service)) as restarted:
+        assert restarted.get(path, headers=auth(service)).json()["incident"] == incident
+
+
+def test_attempts_keep_human_outcomes_separate_from_agent_suggestions(human, service):
+    incident = create(human)
+    path = f"/incidents/api/incidents/{incident['id']}"
+    action = {"action": "Check connection cleanup in the exception handler"}
+    agent = human.post(path + "/attempts", headers=auth(service), json=action)
+    assert agent.status_code == 201, agent.text
+    incident = agent.json()["incident"]
+    attempt = incident["attempts"][0]
+    assert attempt["author"]["id"] == "bob"
+    assert attempt["author"]["kind"] == "agent"
+    assert attempt["outcome"] == "not_tested"
+    outcome = {"outcome": "worked", "result": "Claims recovery"}
+    assert (
+        human.post(
+            path + "/attempts", headers=auth(service), json={**action, **outcome}
+        ).status_code
+        == 403
+    )
+    assert (
+        human.patch(
+            path + f"/attempts/{attempt['id']}",
+            headers=auth(service),
+            json={"expected_version": incident["version"], **outcome},
+        ).status_code
+        == 403
+    )
+    for method, endpoint, body in (
+        (human.post, path + "/attempts", action),
+        (
+            human.patch,
+            path + f"/attempts/{attempt['id']}",
+            {"expected_version": incident["version"], **outcome},
+        ),
+    ):
+        assert method(endpoint, headers=auth(service, "viewer"), json=body).status_code == 403
+        assert (
+            method(endpoint, headers={"Origin": "https://untrusted.example"}, json=body).status_code
+            == 403
+        )
+        assert (
+            method(endpoint, headers={"Authorization": "Basic malformed"}, json=body).status_code
+            == 401
+        )
+    assert human.get(path).json()["incident"] == incident
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"action": ""},
+        {"action": " "},
+        {"action": "x" * 2001},
+        {"action": "Restart", "outcome": "success"},
+        {"action": "Restart", "outcome": "worked"},
+        {"action": "Restart", "outcome": "failed", "result": " "},
+        {"action": "Restart", "result": "x" * 4001},
+        {"action": "Restart", "author": {"id": "spoofed"}},
+    ],
+)
+def test_invalid_attempt_creation_cannot_mutate_ticket(human, body):
+    incident = create(human)
+    path = f"/incidents/api/incidents/{incident['id']}"
+    assert human.post(path + "/attempts", json=body).status_code == 422
+    assert human.get(path).json()["incident"] == incident
+
+
+def test_attempt_results_require_valid_version_and_an_open_ticket(human):
+    incident = create(human)
+    path = f"/incidents/api/incidents/{incident['id']}"
+    added = human.post(path + "/attempts", json={"action": "Restore the old connection limit"})
+    assert added.status_code == 201
+    incident = added.json()["incident"]
+    result_path = path + f"/attempts/{incident['attempts'][0]['id']}"
+    body = {
+        "expected_version": incident["version"],
+        "outcome": "failed",
+        "result": "No improvement",
+    }
+    for invalid in (
+        {"expected_version": True},
+        {"expected_version": "2"},
+        {"result": ""},
+        {"outcome": "unknown"},
+        {"action": "Replace the original"},
+    ):
+        assert human.patch(result_path, json={**body, **invalid}).status_code == 422
+    assert human.patch(path + "/attempts/missing", json=body).status_code == 404
+    resolved = human.patch(
+        path,
+        json={
+            "expected_version": incident["version"],
+            "status": "resolved",
+            "root_cause": "Connection cleanup was missing",
+            "resolution": "Add cleanup and verify sustained load",
+        },
+    )
+    assert resolved.status_code == 200
+    incident = resolved.json()["incident"]
+    assert human.post(path + "/attempts", json={"action": "Another action"}).status_code == 409
+    assert (
+        human.patch(result_path, json={**body, "expected_version": incident["version"]}).status_code
+        == 409
+    )
+    assert human.get(path).json()["incident"] == incident
+
+
+def test_mcp_attempt_records_proposal_without_confirming_a_result(human, service):
+    incident = create(human)
+    path = f"/incidents/api/incidents/{incident['id']}"
+    arguments = {"incident_id": incident["id"], "action": "Inspect connection cleanup"}
+    response = human.post(
+        "/console/call",
+        headers=auth(service),
+        json={"name": "incident.attempt", "arguments": arguments},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["isError"] is False, payload
+    incident = payload["structuredContent"]["incident"]
+    attempt = incident["attempts"][0]
+    assert attempt["outcome"] == "not_tested"
+    assert attempt["author"]["id"] == "bob"
+    assert attempt["author"]["kind"] == "agent"
+    assert human.get(path).json()["incident"] == incident
+    denied = human.post(
+        "/console/call",
+        headers=auth(service, "viewer"),
+        json={"name": "incident.attempt", "arguments": arguments},
+    ).json()
+    assert denied["isError"] is True
+    names = {tool["name"] for tool in human.get("/console/tools", headers=auth(service)).json()}
+    assert {"incident.next_steps", "incident.compare_fix", "incident.attempt"} <= names
+    assert "incident.attempt_result" not in names
+    assert human.get(path).json()["incident"] == incident
+
+
+def test_mcp_next_steps_and_fix_comparison_are_shared_and_keep_agent_identity(
+    human, service, monkeypatch
+):
+    from memora.shared_context import SharedContext
+
+    earlier = create(human, title="Earlier checkout pool outage")
+    earlier = human.patch(
+        f"/incidents/api/incidents/{earlier['id']}",
+        json={
+            "expected_version": earlier["version"],
+            "status": "resolved",
+            "root_cause": "Connection pool limit was reduced to 5",
+            "resolution": "Restore the limit to 50 and check timeout metrics",
+        },
+    ).json()["incident"]
+    incident = create(human, title="Checkout failures return despite a pool limit of 50")
+    path = f"/incidents/api/incidents/{incident['id']}"
+    monkeypatch.setenv("LLM_PROVIDER", "test")
+    monkeypatch.setenv("LLM_MODEL", "investigation-test-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-only-key")
+    answers = iter(
+        [
+            json.dumps(
+                {
+                    "matches": [
+                        {
+                            "incident_id": earlier["id"],
+                            "assessment": "possible_regression",
+                            "reason": "Checkout pool timeouts returned after an earlier capacity fix",
+                            "recommended_checks": ["Verify whether connections are released"],
+                            "source_update_ids": [earlier["updates"][-1]["id"]],
+                        }
+                    ]
+                }
+            ),
+            "Check whether the exception path releases connections; the old capacity fix may only delay failures.",
+            "The earlier limit was 5, while this incident reports 50. Verify connection cleanup before increasing capacity again.",
+        ]
+    )
+    calls = []
+
+    def complete(provider, messages, num_predict=512, response_format=None):
+        calls.append(json.dumps(messages))
+        yield next(answers)
+
+    monkeypatch.setattr(SharedContext, "completion_stream", complete)
+
+    def call(name, arguments, user="bob"):
+        response = human.post(
+            "/console/call",
+            headers=auth(service, user),
+            json={"name": name, "arguments": arguments},
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    checked = call("incident.related", {"incident_id": incident["id"]})
+    assert checked["isError"] is False, checked
+    incident = human.get(path).json()["incident"]
+    for name, purpose, extra in (
+        ("incident.next_steps", "next_steps", {}),
+        ("incident.compare_fix", "compare_fix", {"related_incident_id": earlier["id"]}),
+    ):
+        arguments = {"incident_id": incident["id"], "idempotency_key": purpose, **extra}
+        result = call(name, arguments)
+        assert result["isError"] is False, result
+        turn = result["structuredContent"]["turn"]
+        assert turn["purpose"] == purpose
+        assert turn["status"] == "complete"
+        assert turn["author"]["id"] == "bob"
+        assert turn["author"]["kind"] == "agent"
+        assert call(name, arguments)["structuredContent"]["turn"] == turn
+        assert call(name, arguments, "viewer")["isError"] is True
+    after = human.get(path).json()["incident"]
+    assert len(after["chat"]) == 2
+    assert after["chat"][-1]["related_incident_id"] == earlier["id"]
+    assert earlier["id"] in after["chat"][-1]["context_related_ids"]
+    assert earlier["resolution"] in calls[-1]
+    assert len(calls) == 3
+    for field in ("status", "version", "updates", "attempts", "root_cause", "resolution"):
+        assert after[field] == incident[field]

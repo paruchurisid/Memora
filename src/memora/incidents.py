@@ -90,10 +90,44 @@ class HypothesisReview(StrictModel):
     rationale: str = Field(min_length=1, max_length=4000)
 
 
+AttemptOutcome = Literal["not_tested", "worked", "failed", "temporary"]
+
+
+class FixAttemptInput(StrictModel):
+    action: str = Field(min_length=1, max_length=2000)
+    outcome: AttemptOutcome = "not_tested"
+    result: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def tested_result(self):
+        if self.outcome != "not_tested" and not self.result:
+            raise ValueError("Record what happened when an action was tested")
+        return self
+
+
+class FixAttemptChange(StrictModel):
+    expected_version: int = Field(ge=1, strict=True)
+    outcome: AttemptOutcome
+    result: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def tested_result(self):
+        if self.outcome != "not_tested" and not self.result:
+            raise ValueError("Record what happened when an action was tested")
+        return self
+
+
 class IncidentChatInput(StrictModel):
     prompt: str = Field(min_length=1, max_length=4000)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=80)
-    purpose: Literal["conversation", "catch_up"] = "conversation"
+    purpose: Literal["conversation", "catch_up", "next_steps", "compare_fix"] = "conversation"
+    related_incident_id: UpdateId | None = None
+
+    @model_validator(mode="after")
+    def comparison_target(self):
+        if (self.purpose == "compare_fix") != (self.related_incident_id is not None):
+            raise ValueError("Provide a related incident ID only for a fix comparison")
+        return self
 
 
 class _Author(StrictModel):
@@ -120,7 +154,8 @@ class ChatTurn(StrictModel):
     context_update_ids: list[UpdateId]
     context_turn_ids: list[UpdateId] = Field(default_factory=list)
     context_related_ids: list[UpdateId] = Field(default_factory=list)
-    purpose: Literal["conversation", "catch_up"] = "conversation"
+    purpose: Literal["conversation", "catch_up", "next_steps", "compare_fix"] = "conversation"
+    related_incident_id: UpdateId | None = None
     model: str = Field(min_length=1, max_length=160)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=80)
 
@@ -135,6 +170,12 @@ class ChatTurn(StrictModel):
 
     @model_validator(mode="after")
     def consistent_reply(self):
+        if (self.purpose == "compare_fix") != (self.related_incident_id is not None):
+            raise ValueError("Invalid saved fix comparison target")
+        if self.related_incident_id is not None and self.related_incident_id not in (
+            self.context_related_ids
+        ):
+            raise ValueError("Missing saved fix comparison context")
         if datetime.fromisoformat(self.expires_at) <= datetime.fromisoformat(self.created_at):
             raise ValueError("Invalid chat lease")
         if self.completed_at is not None and datetime.fromisoformat(self.completed_at) < (
@@ -157,6 +198,7 @@ class RelatedMatch(StrictModel):
     title: str = Field(min_length=1, max_length=160)
     status: Status
     affected_service: str = Field(min_length=1, max_length=120)
+    summary: str | None = Field(default=None, max_length=4000)
     root_cause: str | None = Field(default=None, max_length=4000)
     resolution: str | None = Field(default=None, max_length=4000)
     source_version: int = Field(ge=1, strict=True)
@@ -303,6 +345,30 @@ class _Update(StrictModel):
         return IncidentUpdate.unique_sources(value)
 
 
+class _FixAttempt(FixAttemptInput):
+    id: UpdateId
+    author: _Author
+    created_at: str
+    updated_at: str
+    source_update_ids: list[UpdateId] = Field(min_length=1)
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def utc_timestamp(cls, value):
+        return ChatTurn.utc_timestamp(value)
+
+    @field_validator("source_update_ids")
+    @classmethod
+    def unique_sources(cls, value):
+        return IncidentUpdate.unique_sources(value)
+
+    @model_validator(mode="after")
+    def chronological(self):
+        if datetime.fromisoformat(self.updated_at) < datetime.fromisoformat(self.created_at):
+            raise ValueError("Fix attempt changed before it was created")
+        return self
+
+
 class _Incident(StrictModel):
     id: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=160)
@@ -318,6 +384,7 @@ class _Incident(StrictModel):
     resolved_at: str | None
     version: int = Field(ge=1, strict=True)
     updates: list[_Update] = Field(min_length=1)
+    attempts: list[_FixAttempt] = Field(default_factory=list)
     chat: list[ChatTurn] = Field(default_factory=list)
     related: RelatedCheck = Field(default_factory=RelatedCheck)
 
@@ -345,6 +412,45 @@ class _Incident(StrictModel):
             ):
                 raise ValueError("Invalid hypothesis review")
             previous.add(update.id)
+        attempt_ids = {attempt.id for attempt in self.attempts}
+        if len(attempt_ids) != len(self.attempts):
+            raise ValueError("Duplicate fix attempt")
+        attempt_updates = {attempt_id: [] for attempt_id in attempt_ids}
+        for update in self.updates:
+            attempt_id = update.details.get("attempt_id")
+            if attempt_id is None:
+                continue
+            if not isinstance(attempt_id, str) or attempt_id not in attempt_updates:
+                raise ValueError("Unknown fix attempt timeline reference")
+            if update.kind != "action":
+                raise ValueError("Invalid fix attempt timeline entry")
+            attempt_updates[attempt_id].append(update)
+        for attempt in self.attempts:
+            history = attempt_updates[attempt.id]
+            if [update.id for update in history] != attempt.source_update_ids:
+                raise ValueError("Invalid fix attempt provenance")
+            first, latest = history[0], history[-1]
+            if (
+                attempt.author != first.author
+                or attempt.created_at != first.created_at
+                or attempt.updated_at != latest.created_at
+                or attempt.outcome != latest.details.get("outcome")
+                or attempt.result != latest.details.get("result")
+            ):
+                raise ValueError("Fix attempt does not match its timeline")
+            for index, update in enumerate(history):
+                recorded = FixAttemptInput.model_validate(
+                    {key: update.details.get(key) for key in ("action", "outcome", "result")}
+                )
+                if recorded.action != attempt.action:
+                    raise ValueError("Fix attempt action changed")
+                if (index > 0 or recorded.outcome != "not_tested") and (
+                    update.author.kind != "human"
+                ):
+                    raise ValueError("A human must record fix attempt results")
+                expected_sources = [] if index == 0 else [history[index - 1].id]
+                if update.source_update_ids != expected_sources:
+                    raise ValueError("Invalid fix attempt history chain")
         if self.status == "resolved":
             if not self.root_cause or not self.resolution or not self.resolved_at:
                 raise ValueError("Incomplete incident resolution")
@@ -550,6 +656,7 @@ class IncidentStore:
             "updated_at": timestamp,
             "resolved_at": None,
             "version": 1,
+            "attempts": [],
             "chat": [],
             "related": RelatedCheck().model_dump(),
             "updates": [
@@ -578,6 +685,79 @@ class IncidentStore:
             if payload.kind == "summary" and not payload.source_update_ids:
                 raise MemoryError("Summaries must cite incident updates", 400)
             self._append(incident, author, **payload.model_dump())
+        return self._decorate_related(incident, state)
+
+    def add_attempt(self, actor, incident_id, payload: FixAttemptInput):
+        payload = FixAttemptInput.model_validate(payload)
+        author = self._actor(actor, human_only=payload.outcome != "not_tested")
+        attempt_id = "attempt_" + uuid4().hex
+        with self._transaction(write=True) as state:
+            incident = self._find(state, incident_id)
+            self._active(incident)
+            details = {"attempt_id": attempt_id, **payload.model_dump()}
+            update = self._append(
+                incident,
+                author,
+                "action",
+                self._attempt_content(payload.action, payload.outcome, payload.result),
+                details=details,
+            )
+            incident["attempts"].append(
+                _FixAttempt(
+                    id=attempt_id,
+                    **payload.model_dump(),
+                    author=author,
+                    created_at=update["created_at"],
+                    updated_at=update["created_at"],
+                    source_update_ids=[update["id"]],
+                ).model_dump()
+            )
+        return self._decorate_related(incident, state)
+
+    @staticmethod
+    def _attempt_content(action, outcome, result):
+        labels = {
+            "not_tested": "Not tested",
+            "worked": "Worked",
+            "failed": "Failed",
+            "temporary": "Helped temporarily",
+        }
+        content = f"Fix attempt ({labels[outcome]}): {action}"
+        return content + (f"\nResult: {result}" if result else "")
+
+    def change_attempt(self, actor, incident_id, attempt_id, payload: FixAttemptChange):
+        author = self._actor(actor, human_only=True)
+        payload = FixAttemptChange.model_validate(payload)
+        with self._transaction(write=True) as state:
+            incident = self._find(state, incident_id)
+            self._version(incident, payload.expected_version)
+            self._active(incident)
+            attempt = next(
+                (attempt for attempt in incident["attempts"] if attempt["id"] == attempt_id),
+                None,
+            )
+            if attempt is None:
+                raise MemoryError("Fix attempt not found", 404)
+            if attempt["outcome"] == payload.outcome and attempt["result"] == payload.result:
+                raise MemoryError("No fix attempt fields changed", 400)
+            details = {
+                "attempt_id": attempt_id,
+                "action": attempt["action"],
+                "outcome": payload.outcome,
+                "result": payload.result,
+            }
+            update = self._append(
+                incident,
+                author,
+                "action",
+                self._attempt_content(attempt["action"], payload.outcome, payload.result),
+                source_update_ids=[attempt["source_update_ids"][-1]],
+                details=details,
+            )
+            attempt.update(
+                outcome=payload.outcome, result=payload.result, updated_at=update["created_at"]
+            )
+            attempt["source_update_ids"].append(update["id"])
         return self._decorate_related(incident, state)
 
     def change(self, actor, incident_id, payload: IncidentChange):
@@ -695,7 +875,11 @@ class IncidentStore:
                 None,
             )
             if replay is not None:
-                if replay["prompt"] != payload.prompt or replay["purpose"] != payload.purpose:
+                if (
+                    replay["prompt"] != payload.prompt
+                    or replay["purpose"] != payload.purpose
+                    or replay.get("related_incident_id") != payload.related_incident_id
+                ):
                     conflict = "This request key was already used for a different prompt or purpose"
                 elif replay["status"] == "pending":
                     conflict = "An assistant reply is already in progress"
@@ -708,6 +892,18 @@ class IncidentStore:
             elif any(turn["status"] == "pending" for turn in incident["chat"]):
                 conflict = "An assistant reply is already in progress"
             else:
+                if payload.purpose == "compare_fix" and not (
+                    incident["related"]["status"] == "complete"
+                    and any(
+                        match["incident_id"] == payload.related_incident_id
+                        and match["assessment"] != "unreviewed"
+                        for match in incident["related"]["matches"]
+                    )
+                ):
+                    raise MemoryError(
+                        "Check related tickets first, then choose an AI-reviewed ticket to compare",
+                        409,
+                    )
                 turn = ChatTurn(
                     id="turn_" + uuid4().hex,
                     author=author,
@@ -724,6 +920,7 @@ class IncidentStore:
                         match["incident_id"] for match in incident["related"]["matches"]
                     ],
                     purpose=payload.purpose,
+                    related_incident_id=payload.related_incident_id,
                     model=model,
                     idempotency_key=payload.idempotency_key,
                 ).model_dump()
@@ -821,6 +1018,11 @@ class IncidentStore:
                 or (
                     context_related_ids is not None
                     and not set(context_related_ids).issubset(turn["context_related_ids"])
+                )
+                or (
+                    turn.get("related_incident_id") is not None
+                    and context_related_ids is not None
+                    and turn["related_incident_id"] not in context_related_ids
                 )
             ):
                 raise MemoryError("Chat context must reference the captured incident snapshot", 400)

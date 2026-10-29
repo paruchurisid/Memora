@@ -118,6 +118,8 @@
                 <div class="ticket-ai-actions">
                   <button id="catch-up" class="quiet-button" type="button">
                     Catch me up</button
+                  ><button id="next-steps" class="quiet-button" type="button">
+                    Suggest next steps</button
                   ><span id="chat-state" class="badge">Ticket context</span>
                 </div>
               </div>
@@ -153,6 +155,59 @@
                     >Prompts and replies are shared with this ticket.</span
                   ><button id="chat-send" class="primary-button" type="submit">
                     Ask ticket AI
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section class="attempts-panel" aria-labelledby="attempts-title">
+              <div class="section-heading">
+                <div>
+                  <span class="eyebrow">SHARED INVESTIGATION</span>
+                  <h3 id="attempts-title">Fix attempts</h3>
+                </div>
+                <span id="attempt-count" class="count">0</span>
+              </div>
+              <p class="muted">
+                Keep track of what was tried and what happened. A suggestion
+                stays untested until a team member records the outcome.
+              </p>
+              <div id="attempt-list"></div>
+              <form id="attempt-form" class="attempt-composer">
+                <label for="attempt-action"
+                  >Action to try or already tried</label
+                >
+                <textarea
+                  id="attempt-action"
+                  rows="2"
+                  maxlength="2000"
+                  required
+                  placeholder="For example, restart one worker and monitor connection usage"
+                ></textarea>
+                <label for="attempt-outcome">Outcome</label>
+                <select id="attempt-outcome">
+                  <option value="not_tested">Not tested</option>
+                  <option value="worked">Worked</option>
+                  <option value="failed">Failed</option>
+                  <option value="temporary">Helped temporarily</option>
+                </select>
+                <label for="attempt-result"
+                  >Result and verification
+                  <span id="attempt-result-requirement" class="muted"
+                    >optional</span
+                  ></label
+                >
+                <textarea
+                  id="attempt-result"
+                  rows="2"
+                  maxlength="4000"
+                  placeholder="What changed? How did you verify the result?"
+                ></textarea>
+                <div class="composer-footer">
+                  <span id="attempt-help" class="muted"
+                    >Visible to everyone on this ticket.</span
+                  >
+                  <button id="add-attempt" class="quiet-button" type="submit">
+                    Save attempt
                   </button>
                 </div>
               </form>

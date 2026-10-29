@@ -881,6 +881,8 @@ test("streaming keeps partial text through teammate polls and prevents incident 
     true,
   );
   assert.equal(ui.document.querySelector("#post-update").disabled, true);
+  assert.equal(ui.document.querySelector("#next-steps").disabled, true);
+  assert.equal(ui.document.querySelector("#add-attempt").disabled, true);
   ui.document.querySelector('[data-incident-id="inc-other"]').click();
   assert.equal(
     ui.document.querySelector("#detail-title").textContent,
@@ -1751,4 +1753,573 @@ test("legacy pending related checks without an expiry remain pending", async (t)
     ui.document.querySelector("#related-notice").textContent,
     /deadline/,
   );
+});
+
+function fixAttempt(values = {}) {
+  return {
+    id: "attempt-worker",
+    action: "Restart one worker and watch the connection count.",
+    outcome: "not_tested",
+    result: null,
+    author: fixture.actor,
+    created_at: current().created_at,
+    updated_at: current().updated_at,
+    source_update_ids: [current().updates[2].id],
+    ...values,
+  };
+}
+function investigationRecord(values = {}) {
+  return {
+    ...current(),
+    attempts: [fixAttempt()],
+    related: {
+      status: "complete",
+      source_version: current().version,
+      matches: [relatedMatch()],
+    },
+    ...values,
+  };
+}
+
+test("fix attempts render outcomes, authors, audit sources, and safe text", async (t) => {
+  const incident = investigationRecord({
+    attempts: [
+      fixAttempt({
+        action: "Restart <img src=x>",
+        outcome: "temporary",
+        result: "Recovered for 15 minutes, then failed again. <script>",
+      }),
+      fixAttempt({
+        id: "attempt-leak",
+        action: "Check the exception path.",
+        outcome: "failed",
+        result: "No change.",
+      }),
+    ],
+  });
+  const ui = workspace(t, async () =>
+    stateResponse({ ...fixture, incidents: [incident] }),
+  );
+  await ready(ui);
+  assert.equal(ui.document.querySelectorAll(".attempt-card").length, 2);
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Helped temporarily/,
+  );
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Failed/,
+  );
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Added by Sam/,
+  );
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Recovered for 15 minutes/,
+  );
+  assert.ok(
+    ui.document.querySelector(
+      `#attempt-list a[href="#update-${incident.updates[2].id}"]`,
+    ),
+  );
+  assert.equal(
+    ui.document.querySelector("#attempt-list img, #attempt-list script"),
+    null,
+  );
+});
+
+test("saving an attempt requires a tested result and preserves other composers", async (t) => {
+  let saved;
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "POST") {
+      saved = { path, body: JSON.parse(options.body) };
+      return response(
+        {
+          incident: investigationRecord({ attempts: [fixAttempt(saved.body)] }),
+        },
+        201,
+      );
+    }
+    return stateResponse();
+  });
+  await ready(ui);
+  setValue(ui, "#chat-prompt", "Keep this question.");
+  setValue(ui, "#update-content", "Keep this observation.");
+  setValue(ui, "#attempt-action", "Restart one worker.");
+  setValue(ui, "#attempt-outcome", "temporary");
+  submit(ui, "#attempt-form");
+  assert.equal(saved, undefined);
+  assert.equal(ui.document.querySelector("#attempt-result").required, true);
+  setValue(
+    ui,
+    "#attempt-result",
+    "Errors stopped for 15 minutes and then returned.",
+  );
+  submit(ui, "#attempt-form");
+  await until(() => ui.document.querySelector("#attempt-action").value === "");
+  assert.deepEqual(saved, {
+    path: `/incidents/api/incidents/${current().id}/attempts`,
+    body: {
+      action: "Restart one worker.",
+      outcome: "temporary",
+      result: "Errors stopped for 15 minutes and then returned.",
+    },
+  });
+  assert.equal(
+    ui.document.querySelector("#attempt-outcome").value,
+    "not_tested",
+  );
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "Keep this question.",
+  );
+  assert.equal(
+    ui.document.querySelector("#update-content").value,
+    "Keep this observation.",
+  );
+});
+
+test("human outcome changes require evidence and post the captured decision version", async (t) => {
+  let saved;
+  const incident = investigationRecord();
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "PATCH") {
+      saved = { path, body: JSON.parse(options.body) };
+      const next = addEntry(incident, "Restart helped temporarily.", "action", {
+        author: { ...fixture.actor, name: "Casey" },
+      });
+      next.attempts[0] = {
+        ...next.attempts[0],
+        ...saved.body,
+        source_update_ids: [incident.updates[2].id, next.updates.at(-1).id],
+      };
+      return response({ incident: next });
+    }
+    return stateResponse({ ...fixture, incidents: [incident] });
+  });
+  await ready(ui);
+  setValue(ui, ".attempt-outcome-form select", "temporary");
+  submit(ui, ".attempt-outcome-form");
+  assert.equal(saved, undefined);
+  setValue(
+    ui,
+    ".attempt-outcome-form textarea",
+    "Recovered for 15 minutes; failures returned.",
+  );
+  submit(ui, ".attempt-outcome-form");
+  await until(() => ui.document.querySelector(".attempt-temporary"));
+  assert.deepEqual(saved, {
+    path: `/incidents/api/incidents/${incident.id}/attempts/attempt-worker`,
+    body: {
+      expected_version: incident.version,
+      outcome: "temporary",
+      result: "Recovered for 15 minutes; failures returned.",
+    },
+  });
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Latest outcome recorded by Casey/,
+  );
+});
+
+test("attempt drafts retain focus, selection, and decision version through polls and switching", async (t) => {
+  let incident = investigationRecord();
+  const other = previousIncident({ status: "investigating" });
+  let saved;
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "PATCH") {
+      saved = JSON.parse(options.body);
+      return response({ incident });
+    }
+    return stateResponse({ ...fixture, incidents: [incident, other] });
+  });
+  await ready(ui);
+  setValue(ui, "#attempt-action", "Inspect release paths.");
+  setValue(ui, "#attempt-outcome", "failed");
+  setValue(ui, "#attempt-result", "Still failing.");
+  setValue(ui, ".attempt-outcome-form select", "temporary");
+  setValue(
+    ui,
+    ".attempt-outcome-form textarea",
+    "Worked briefly; checking metrics.",
+  );
+  const input = ui.document.querySelector(".attempt-outcome-form textarea");
+  input.focus();
+  input.setSelectionRange(3, 9);
+  incident = addEntry(incident, "Teammate supplied more evidence.");
+  await ui.poll();
+  assert.equal(
+    ui.document.activeElement,
+    ui.document.querySelector(".attempt-outcome-form textarea"),
+  );
+  assert.equal(ui.document.activeElement.selectionStart, 3);
+  assert.equal(ui.document.activeElement.selectionEnd, 9);
+  assert.equal(
+    ui.document.querySelector(".attempt-outcome-form textarea").value,
+    "Worked briefly; checking metrics.",
+  );
+  assert.equal(
+    Number(ui.document.querySelector(".attempt-outcome-form").dataset.version),
+    current().version,
+  );
+  ui.document.querySelector('[data-incident-id="inc-previous"]').click();
+  ui.document.querySelector(`[data-incident-id="${incident.id}"]`).click();
+  assert.equal(
+    ui.document.querySelector("#attempt-action").value,
+    "Inspect release paths.",
+  );
+  assert.equal(ui.document.querySelector("#attempt-outcome").value, "failed");
+  assert.equal(
+    ui.document.querySelector("#attempt-result").value,
+    "Still failing.",
+  );
+  assert.equal(
+    ui.document.querySelector(".attempt-outcome-form textarea").value,
+    "Worked briefly; checking metrics.",
+  );
+  submit(ui, ".attempt-outcome-form");
+  await until(
+    () =>
+      saved &&
+      !ui.document.querySelector(".attempt-outcome-form button").disabled,
+  );
+  assert.equal(saved.expected_version, current().version);
+});
+
+test("conflicting attempt outcomes refresh the version and keep the proposed outcome for review", async (t) => {
+  let incident = investigationRecord();
+  const calls = [];
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "PATCH") {
+      calls.push(JSON.parse(options.body));
+      if (calls.length === 1) {
+        incident = addEntry(incident, "Another teammate investigated.");
+        return response({ detail: "Stale version" }, 409);
+      }
+      return response({ incident });
+    }
+    return stateResponse({ ...fixture, incidents: [incident] });
+  });
+  await ready(ui);
+  setValue(ui, ".attempt-outcome-form select", "failed");
+  setValue(
+    ui,
+    ".attempt-outcome-form textarea",
+    "No improvement after the restart.",
+  );
+  submit(ui, ".attempt-outcome-form");
+  await until(() =>
+    ui.document
+      .querySelector("#workspace-status")
+      .textContent.includes("Another teammate"),
+  );
+  assert.equal(
+    ui.document.querySelector(".attempt-outcome-form select").value,
+    "failed",
+  );
+  assert.equal(
+    ui.document.querySelector(".attempt-outcome-form textarea").value,
+    "No improvement after the restart.",
+  );
+  submit(ui, ".attempt-outcome-form");
+  await until(
+    () =>
+      calls.length === 2 &&
+      !ui.document.querySelector(".attempt-outcome-form button").disabled,
+  );
+  assert.equal(calls[0].expected_version, current().version);
+  assert.equal(calls[1].expected_version, incident.version);
+});
+
+test("agents can suggest untested actions while viewers and resolved tickets cannot record attempts", async (t) => {
+  let snapshot = {
+    ...fixture,
+    actor: { ...fixture.actor, kind: "agent" },
+    incidents: [investigationRecord()],
+  };
+  let saved;
+  const ui = workspace(t, async (path, options) => {
+    if (options.method === "POST") {
+      saved = JSON.parse(options.body);
+      return response({ incident: snapshot.incidents[0] });
+    }
+    return stateResponse(snapshot);
+  });
+  await ready(ui);
+  assert.equal(ui.document.querySelector(".attempt-outcome-form"), null);
+  assert.equal(ui.document.querySelector("#attempt-outcome").disabled, true);
+  setValue(ui, "#attempt-action", "Inspect the cleanup path.");
+  submit(ui, "#attempt-form");
+  await until(
+    () => saved && !ui.document.querySelector("#add-attempt").disabled,
+  );
+  assert.equal(saved.outcome, "not_tested");
+  snapshot = { ...snapshot, actor: { ...fixture.actor, can_write: false } };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#add-attempt").disabled, true);
+  assert.equal(ui.document.querySelector(".attempt-outcome-form"), null);
+  snapshot = {
+    ...fixture,
+    incidents: [investigationRecord({ status: "resolved" })],
+  };
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#add-attempt").disabled, true);
+  assert.equal(ui.document.querySelector(".attempt-outcome-form"), null);
+  assert.match(
+    ui.document.querySelector("#attempt-help").textContent,
+    /Reopen/,
+  );
+});
+
+test("next-step guidance is shared, labelled, and preserves the custom question and human decisions", async (t) => {
+  let call;
+  const complete = chatTurn({
+    purpose: "next_steps",
+    prompt: "INTERNAL GUIDANCE INSTRUCTIONS",
+    response: "Check connection cleanup on the exception path.",
+  });
+  const ui = workspace(t, async (path, options) => {
+    if (path.endsWith("/chat/stream")) {
+      call = JSON.parse(options.body);
+      return streamResponse(
+        sse({
+          type: "done",
+          turn: complete,
+          incident: investigationRecord({
+            chat: [complete],
+            updated_at: "2099-01-01T00:00:00+00:00",
+          }),
+        }),
+      );
+    }
+    return stateResponse({ ...fixture, incidents: [investigationRecord()] });
+  });
+  await ready(ui);
+  setValue(ui, "#chat-prompt", "My own question.");
+  ui.document.querySelector("#next-steps").click();
+  await until(() =>
+    ui.document
+      .querySelector("#ticket-chat")
+      .textContent.includes(complete.response),
+  );
+  assert.equal(call.purpose, "next_steps");
+  assert.equal(call.related_incident_id, undefined);
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "My own question.",
+  );
+  assert.match(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /Next steps.*What should we try next\?/s,
+  );
+  assert.doesNotMatch(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /INTERNAL GUIDANCE/,
+  );
+  assert.equal(
+    ui.document.querySelector("#detail-status").textContent,
+    "Investigating",
+  );
+  assert.match(
+    ui.document.querySelector("#attempt-list").textContent,
+    /Not tested/,
+  );
+});
+
+test("fix comparison sends the reviewed target and shows a friendly shared prompt", async (t) => {
+  let call;
+  const complete = chatTurn({
+    purpose: "compare_fix",
+    related_incident_id: "inc-previous",
+    prompt: "INTERNAL COMPARISON INSTRUCTIONS",
+    response:
+      "The earlier pool limit was lower. Verify the cleanup path before reusing that fix.",
+  });
+  const ui = workspace(t, async (path, options) => {
+    if (path.endsWith("/chat/stream")) {
+      call = JSON.parse(options.body);
+      return streamResponse(
+        sse({
+          type: "done",
+          turn: complete,
+          incident: investigationRecord({
+            chat: [complete],
+            updated_at: "2099-01-01T00:00:00+00:00",
+          }),
+        }),
+      );
+    }
+    return stateResponse({
+      ...fixture,
+      incidents: [investigationRecord(), previousIncident()],
+    });
+  });
+  await ready(ui);
+  setValue(ui, "#chat-prompt", "Keep my draft.");
+  ui.document.querySelector(".compare-fix").click();
+  await until(() =>
+    ui.document
+      .querySelector("#ticket-chat")
+      .textContent.includes(complete.response),
+  );
+  assert.equal(call.purpose, "compare_fix");
+  assert.equal(call.related_incident_id, "inc-previous");
+  assert.equal(
+    ui.document.querySelector("#chat-prompt").value,
+    "Keep my draft.",
+  );
+  assert.match(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /Fix comparison.*Compare this incident with Previous checkout outage/s,
+  );
+  assert.doesNotMatch(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /INTERNAL COMPARISON/,
+  );
+});
+
+test("contextual guidance obeys viewer, teammate pending, and unreviewed comparison restrictions", async (t) => {
+  let incident = investigationRecord();
+  let actor = { ...fixture.actor, can_write: false };
+  let calls = 0;
+  const ui = workspace(t, async (path) => {
+    if (path.endsWith("/chat/stream")) calls += 1;
+    return stateResponse({
+      ...fixture,
+      actor,
+      incidents: [incident, previousIncident()],
+    });
+  });
+  await ready(ui);
+  assert.equal(ui.document.querySelector("#next-steps").disabled, true);
+  assert.equal(ui.document.querySelector(".compare-fix").disabled, true);
+  actor = fixture.actor;
+  incident = investigationRecord({
+    chat: [chatTurn({ status: "pending", completed_at: null, response: "" })],
+  });
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#next-steps").disabled, true);
+  assert.equal(ui.document.querySelector(".compare-fix").disabled, true);
+  incident = investigationRecord({
+    related: {
+      status: "complete",
+      matches: [relatedMatch({ assessment: "unreviewed" })],
+    },
+  });
+  await ui.poll();
+  assert.equal(ui.document.querySelector("#next-steps").disabled, false);
+  assert.equal(ui.document.querySelector(".compare-fix"), null);
+  incident = investigationRecord({
+    related: { status: "failed", matches: [relatedMatch()] },
+  });
+  await ui.poll();
+  assert.equal(ui.document.querySelector(".compare-fix"), null);
+  assert.equal(calls, 0);
+});
+
+test("contextual retries keep separate idempotency keys by purpose and comparison target", async (t) => {
+  const calls = [];
+  const incident = investigationRecord({
+    related: {
+      status: "complete",
+      matches: [
+        relatedMatch(),
+        relatedMatch({ incident_id: "inc-other", title: "Other incident" }),
+      ],
+    },
+  });
+  const ui = workspace(t, async (path, options) => {
+    if (path.endsWith("/chat/stream")) {
+      calls.push(JSON.parse(options.body));
+      return streamResponse(sse({ type: "token", text: "Partial suggestion" }));
+    }
+    return stateResponse({
+      ...fixture,
+      incidents: [
+        incident,
+        previousIncident(),
+        previousIncident({ id: "inc-other" }),
+      ],
+    });
+  });
+  await ready(ui);
+  const waitAfter = async (count) =>
+    until(
+      () =>
+        calls.length === count &&
+        !ui.document.querySelector("#next-steps").disabled,
+    );
+  ui.document.querySelector('[data-related-id="inc-previous"]').click();
+  await waitAfter(1);
+  ui.document.querySelector('[data-related-id="inc-other"]').click();
+  await waitAfter(2);
+  ui.document.querySelector("#next-steps").click();
+  await waitAfter(3);
+  ui.document.querySelector('[data-related-id="inc-previous"]').click();
+  await waitAfter(4);
+  assert.equal(calls[0].idempotency_key, calls[3].idempotency_key);
+  assert.notEqual(calls[0].idempotency_key, calls[1].idempotency_key);
+  assert.notEqual(calls[0].idempotency_key, calls[2].idempotency_key);
+});
+
+test("a polled failed comparison uses a fresh retry key after another contextual action", async (t) => {
+  const calls = [];
+  let incident = investigationRecord();
+  const ui = workspace(t, async (path, options) => {
+    if (path.endsWith("/chat/stream")) {
+      const body = JSON.parse(options.body);
+      calls.push(body);
+      if (calls.length === 1)
+        return streamResponse(
+          sse({ type: "token", text: "Interrupted comparison" }),
+        );
+      if (body.purpose === "next_steps") {
+        const complete = chatTurn({ id: "chat-next", purpose: "next_steps" });
+        incident = {
+          ...incident,
+          chat: [complete],
+          updated_at: "2099-01-01T00:00:00+00:00",
+        };
+        return streamResponse(sse({ type: "done", turn: complete, incident }));
+      }
+      return response({ detail: "Model unavailable" }, 503);
+    }
+    return stateResponse({
+      ...fixture,
+      incidents: [incident, previousIncident()],
+    });
+  });
+  await ready(ui);
+  ui.document.querySelector(".compare-fix").click();
+  await until(
+    () =>
+      calls.length === 1 && !ui.document.querySelector("#next-steps").disabled,
+  );
+  ui.document.querySelector("#next-steps").click();
+  await until(
+    () =>
+      calls.length === 2 && !ui.document.querySelector("#next-steps").disabled,
+  );
+  const failed = chatTurn({
+    id: "chat-failed-comparison",
+    purpose: "compare_fix",
+    related_incident_id: "inc-previous",
+    idempotency_key: calls[0].idempotency_key,
+    status: "failed",
+    response: "",
+    error: "The comparison failed after the live connection stopped.",
+  });
+  incident = { ...incident, chat: [failed, ...incident.chat] };
+  await ui.poll();
+  assert.match(
+    ui.document.querySelector("#ticket-chat").textContent,
+    /comparison failed/,
+  );
+  ui.document.querySelector(".compare-fix").click();
+  await until(
+    () =>
+      calls.length === 3 && !ui.document.querySelector("#next-steps").disabled,
+  );
+  assert.notEqual(calls[0].idempotency_key, calls[2].idempotency_key);
 });

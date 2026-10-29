@@ -20,6 +20,22 @@ Choose **Catch me up** beside the ticket AI to generate a shared handoff. It cov
 
 The recap is saved as an attributed `catch_up` exchange in the same conversation. Teammates can follow up on it, and an unsent custom question stays in the composer. A recap does not approve a root cause, perform an action, or change ticket status. Input is bounded like an ordinary reply; missing or omitted evidence should be identified rather than invented.
 
+### Suggest next steps
+
+Choose **Suggest next steps** for a short investigation plan grounded in the current ticket. The shared reply covers what is known, recorded attempts and their outcomes, and up to three checks with an explanation of what each would test. It considers reviewed hypotheses, failed attempts, temporary mitigations, and reviewed related tickets. A repeated action should explain which changed condition makes another attempt useful.
+
+Suggestions are saved as `next_steps` exchanges in Shared ticket AI. They remain proposed checks; they do not become confirmed findings or performed actions. Review the linked source updates, record the action you choose under **Fix attempts**, and report its actual outcome. Missing evidence and context limits still apply.
+
+### Track fix attempts and outcomes
+
+Use **Fix attempts** to record a specific action and distinguish **Not tested**, **Worked**, **Failed**, and **Helped temporarily**. Tested outcomes require a result explaining what happened, such as "Errors stopped for 15 minutes, then returned." A worked attempt does not automatically resolve the incident. The tracker does not run commands or apply changes.
+
+Teammates see the same attempt records. A person can revise an outcome when new evidence arrives; each change appends an attributed timeline entry and keeps earlier reports. The AI receives bounded attempt records with source links, so it can explain an earlier failure or temporary recovery when suggesting next steps or recapping the ticket. Older free-form **Action** entries remain in the timeline; they are not automatically converted into structured attempts or assigned an inferred outcome.
+
+Browser participants may report outcomes. Authenticated agents can create **Not tested** proposals, and viewers can only read. Updating an outcome requires the current incident `expected_version`; a concurrent change returns 409. Resolved tickets must be reopened before recording or changing an attempt. Recording attempts works even when the AI model is unavailable.
+
+Integration clients create attempts with `POST /incidents/api/incidents/{id}/attempts` and `{ "action": "Inspect the cleanup path", "outcome": "not_tested" }` (201). Browser participants can update an outcome using `PATCH /incidents/api/incidents/{id}/attempts/{attempt_id}` with `expected_version`, `outcome`, and `result`. An action is limited to 2,000 characters and a result to 4,000. MCP exposes `incident.attempt` for untested proposals; it does not expose a tool that confirms a human outcome.
+
 ### Similar tickets and earlier fixes
 
 Creating a ticket automatically starts a related-ticket check. Creation returns promptly while the configured AI reviews a shortlist of up to six relevant/recent earlier tickets, including open investigations and resolved incidents. Retrieval uses local term similarity with service and symptom vocabulary, then the model selects and explains relevant cases. It is a shortlist review, not an exhaustive semantic search guarantee across an arbitrarily large workspace.
@@ -28,13 +44,15 @@ The **Similar tickets** panel links matches to their original tickets and shows 
 
 Source snapshots record their decision version. A match warns if its source has since reopened or changed; the old fix remains historical, alongside the current source status. Changes to this ticket's own evidence also mark its earlier check as stale. Use **Check again** to refresh the comparison. Chat-only activity does not invalidate a decision snapshot.
 
+Choose **Compare this fix** on an AI-reviewed match for a deeper comparison in the shared conversation. The reply explains the earlier cause and fix, matching evidence, important differences, and checks before reuse. For example, the previous outage may have had a pool limit of 5 while the current one already has 50; the old capacity fix may only postpone another failure. The comparison identifies uncertainty and uses the selected historical snapshot, including any stale-source warning. Recheck related tickets when you need a fresh assessment. Unreviewed fallback matches need an AI review before this comparison is available.
+
 Related checks use shared ticket details, timeline evidence, and reviewed resolution records. They do not read private workspace history or other tickets' raw AI conversations. Selected AI-reviewed match summaries may be supplied to normal ticket chat and Catch me up, clearly marked as historical evidence rather than facts proven about the current incident. Fallback matches awaiting AI review are displayed for manual inspection and are not automatically included in assistant context.
 
 If the model is unavailable or its structured result fails validation, ticket creation still succeeds. Any local candidates shown are labelled as needing AI review. Invalid ticket IDs, fabricated evidence IDs, and unsupported result fields cannot become reviewed matches. Checks have a five-minute lease; expired checks can be retried. No matching result applies a fix or resolves a ticket automatically.
 
 Local Ollama reviews use a constrained JSON schema with the supplied ticket and evidence IDs, following [Ollama's structured-output interface](https://docs.ollama.com/capabilities/structured-outputs). Server validation still checks each reference before accepting a review.
 
-Integration clients can refresh using `POST /incidents/api/incidents/{id}/related` (202 plus the current incident; processing continues in the background). MCP provides `incident.related` for a synchronous check and `incident.catch_up` for a shared recap. The existing chat streaming endpoint accepts `purpose: "catch_up"`; the server supplies the canonical handoff instruction and preserves idempotent retry behavior.
+Integration clients can refresh using `POST /incidents/api/incidents/{id}/related` (202 plus the current incident; processing continues in the background). MCP provides `incident.related` for a synchronous check, `incident.catch_up` for a shared recap, `incident.next_steps` for suggested checks, and `incident.compare_fix` with `related_incident_id` for the selected comparison. The existing chat streaming endpoint accepts `purpose: "catch_up"`, `"next_steps"`, or `"compare_fix"`; the last also requires `related_incident_id`. Supply a nonempty `prompt`; the server replaces it with the canonical instruction for these contextual actions and preserves idempotent retry behavior. These replies use the same configured model and shared conversation as ordinary ticket chat.
 
 The assistant suggests checks and explains hypotheses. Its replies do not execute commands, post official timeline updates, change status, or resolve the incident. Record confirmed findings through the timeline and existing human review controls. The shared conversation remains available after resolution for follow-up questions.
 
@@ -106,6 +124,6 @@ Read the board at `GET /incidents/api/state` and an incident at `GET /incidents/
 
 This version has one shared incident workspace per Memora server. Joining by name creates a local browser session; it is not company SSO or a verified employee identity. Use the server within the same trusted local team boundary as the existing chat demo. Incidents have no per-incident access controls in this version.
 
-Incidents persist separately in `data/incidents.json`, under the server's selected data directory, even when the memory backend uses PostgreSQL. Restarting with the same data directory retains incidents, updates, and reviews. Incident activity does not publish private chats or create memory events.
+Incidents persist separately in `data/incidents.json`, under the server's selected data directory, even when the memory backend uses PostgreSQL. Restarting with the same data directory retains incidents, updates, reviews, fix attempts, and shared AI exchanges. Incident activity does not publish private chats or create memory events.
 
 The existing memory backup and export commands do **not** include `incidents.json`. To preserve incidents, stop the server and every connected process using that data directory, then copy `incidents.json` with your filesystem tools. Keep `shared_context.json` too if you need to preserve browser sessions. Restore these files while those processes are stopped. A malformed incident file produces a storage-unavailable error instead of silently resetting the timeline.

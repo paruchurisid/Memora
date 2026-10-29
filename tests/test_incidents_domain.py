@@ -7,6 +7,8 @@ from pydantic import ValidationError
 
 from memora.auth import MemoryError
 from memora.incidents import (
+    FixAttemptChange,
+    FixAttemptInput,
     HypothesisReview,
     IncidentChange,
     IncidentChatInput,
@@ -61,6 +63,199 @@ def test_persistence_and_returned_snapshots_are_independent(store):
     assert len(store.get(incident["id"])["updates"]) == 1
     assert store.list()[0]["id"] == incident["id"]
     assert not (store.path.parent / "events.json").exists()
+
+
+def test_fix_attempt_lifecycle_preserves_results_and_attribution(store):
+    incident = create_incident(store)
+    incident = store.add_attempt(
+        AGENT, incident["id"], FixAttemptInput(action=" Check the connection cleanup path. ")
+    )
+    attempt = incident["attempts"][0]
+    initial_entry = incident["updates"][-1]
+    assert attempt["action"] == "Check the connection cleanup path."
+    assert attempt["outcome"] == "not_tested"
+    assert attempt["result"] is None
+    assert attempt["author"]["id"] == AGENT["id"]
+    assert attempt["source_update_ids"] == [initial_entry["id"]]
+    assert attempt["created_at"] == attempt["updated_at"] == initial_entry["created_at"]
+    assert initial_entry["kind"] == "action"
+    assert initial_entry["details"]["attempt_id"] == attempt["id"]
+    incident = store.change_attempt(
+        HUMAN,
+        incident["id"],
+        attempt["id"],
+        FixAttemptChange(expected_version=2, outcome="temporary", result="Recovery lasted 15 min"),
+    )
+    temporary_entry = incident["updates"][-1]
+    incident = store.change_attempt(
+        HUMAN,
+        incident["id"],
+        attempt["id"],
+        FixAttemptChange(
+            expected_version=3, outcome="failed", result="Errors returned at full load"
+        ),
+    )
+    attempt = incident["attempts"][0]
+    assert incident["version"] == 4
+    assert attempt["outcome"] == "failed"
+    assert attempt["result"] == "Errors returned at full load"
+    assert attempt["author"]["id"] == AGENT["id"]
+    assert attempt["source_update_ids"] == [entry["id"] for entry in incident["updates"][1:]]
+    assert incident["updates"][1] == initial_entry
+    assert incident["updates"][2] == temporary_entry
+    assert temporary_entry["details"]["outcome"] == "temporary"
+    assert temporary_entry["author"]["id"] == HUMAN["id"]
+    assert incident["updates"][-1]["source_update_ids"] == [temporary_entry["id"]]
+    assert IncidentStore(store.path).get(incident["id"]) == incident
+    attempt["source_update_ids"].clear()
+    assert len(store.get(incident["id"])["attempts"][0]["source_update_ids"]) == 3
+
+
+@pytest.mark.parametrize(
+    "model,payload",
+    [
+        (FixAttemptInput, {"action": " "}),
+        (FixAttemptInput, {"action": "x" * 2001}),
+        (FixAttemptInput, {"action": "Restart", "outcome": "worked"}),
+        (FixAttemptInput, {"action": "Restart", "outcome": "failed", "result": " "}),
+        (FixAttemptInput, {"action": "Restart", "outcome": "temporary", "result": "x" * 4001}),
+        (FixAttemptInput, {"action": "Restart", "author": HUMAN}),
+        (FixAttemptInput, {"action": "Restart", "source_update_ids": ["fake"]}),
+        (FixAttemptChange, {"expected_version": True, "outcome": "not_tested"}),
+        (FixAttemptChange, {"expected_version": "2", "outcome": "not_tested"}),
+        (FixAttemptChange, {"expected_version": 0, "outcome": "not_tested"}),
+        (FixAttemptChange, {"expected_version": 1, "outcome": "worked", "result": " "}),
+        (FixAttemptChange, {"expected_version": 1, "outcome": "not_tested", "action": "New"}),
+    ],
+)
+def test_fix_attempt_inputs_reject_invalid_results_and_managed_fields(model, payload):
+    with pytest.raises(ValidationError):
+        model.model_validate(payload)
+
+
+def test_fix_attempt_permissions_conflicts_and_errors_preserve_workspace(store):
+    incident = create_incident(store)
+    for actor in (AGENT, VIEWER):
+        assert_error(
+            403,
+            lambda actor=actor: store.add_attempt(
+                actor,
+                incident["id"],
+                FixAttemptInput(action="Restart", outcome="worked", result="Errors stopped"),
+            ),
+        )
+    assert_error(
+        403,
+        lambda: store.add_attempt(VIEWER, incident["id"], FixAttemptInput(action="Restart")),
+    )
+    incident = store.add_attempt(HUMAN, incident["id"], FixAttemptInput(action="Restart"))
+    attempt_id = incident["attempts"][0]["id"]
+    before = store.path.read_bytes()
+    for actor in (AGENT, VIEWER):
+        assert_error(
+            403,
+            lambda actor=actor: store.change_attempt(
+                actor,
+                incident["id"],
+                attempt_id,
+                FixAttemptChange(expected_version=2, outcome="not_tested"),
+            ),
+        )
+    assert_error(
+        409,
+        lambda: store.change_attempt(
+            HUMAN,
+            incident["id"],
+            attempt_id,
+            FixAttemptChange(expected_version=1, outcome="worked", result="Errors stopped"),
+        ),
+    )
+    assert_error(
+        404,
+        lambda: store.change_attempt(
+            HUMAN,
+            incident["id"],
+            "missing",
+            FixAttemptChange(expected_version=2, outcome="worked", result="Errors stopped"),
+        ),
+    )
+    assert_error(
+        400,
+        lambda: store.change_attempt(
+            HUMAN,
+            incident["id"],
+            attempt_id,
+            FixAttemptChange(expected_version=2, outcome="not_tested"),
+        ),
+    )
+    assert store.path.read_bytes() == before
+    assert store.get(incident["id"]) == incident
+    incident = store.change(
+        HUMAN,
+        incident["id"],
+        IncidentChange(expected_version=2, status="resolved", root_cause="Bug", resolution="Fixed"),
+    )
+    before = store.path.read_bytes()
+    assert_error(
+        409,
+        lambda: store.add_attempt(HUMAN, incident["id"], FixAttemptInput(action="Restart")),
+    )
+    assert_error(
+        409,
+        lambda: store.change_attempt(
+            HUMAN,
+            incident["id"],
+            attempt_id,
+            FixAttemptChange(expected_version=3, outcome="worked", result="Errors stopped"),
+        ),
+    )
+    assert store.path.read_bytes() == before
+
+
+def test_old_incidents_without_attempts_load_as_empty(store):
+    incident = create_incident(store)
+    document = json.loads(store.path.read_text(encoding="utf-8"))
+    del document["incidents"][incident["id"]]["attempts"]
+    store.path.write_text(json.dumps(document), encoding="utf-8")
+    assert store.get(incident["id"])["attempts"] == []
+    incident = store.add_attempt(
+        HUMAN,
+        incident["id"],
+        FixAttemptInput(action="Restart", outcome="worked", result="Recovery verified for 30 min"),
+    )
+    assert incident["attempts"][0]["outcome"] == "worked"
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    ["unknown_source", "missing_history", "different_outcome", "agent_result", "different_author"],
+)
+def test_corrupt_fix_attempt_provenance_fails_closed(store, corruption):
+    incident = create_incident(store)
+    incident = store.add_attempt(
+        HUMAN,
+        incident["id"],
+        FixAttemptInput(action="Restart", outcome="worked", result="Errors stopped"),
+    )
+    document = json.loads(store.path.read_text(encoding="utf-8"))
+    record = document["incidents"][incident["id"]]
+    attempt = record["attempts"][0]
+    if corruption == "unknown_source":
+        attempt["source_update_ids"] = [record["updates"][0]["id"]]
+    elif corruption == "missing_history":
+        record["attempts"] = []
+    elif corruption == "different_outcome":
+        attempt["outcome"] = "failed"
+    elif corruption == "agent_result":
+        attempt["author"]["kind"] = "agent"
+        record["updates"][-1]["author"]["kind"] = "agent"
+    else:
+        attempt["author"]["id"] = "forged"
+    store.path.write_text(json.dumps(document), encoding="utf-8")
+    before = store.path.read_bytes()
+    with pytest.raises(StorageError):
+        store.get(incident["id"])
+    assert store.path.read_bytes() == before
 
 
 def test_concurrent_independent_stores_keep_every_update(store):

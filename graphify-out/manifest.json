@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "src/memora/api.py": {
-    "mtime": 1792608019.9065986,
-    "seen": 1792608861.430027,
-    "ast_hash": "061e6d5c87c77226d0a097d39af8867d",
+    "mtime": 1793293981.9565835,
+    "seen": 1793294741.618205,
+    "ast_hash": "854486d58b6412aa57ecb4dc35bf275e",
     "semantic_hash": ""
   },
   "src/memora/auth.py": {
@@ -246,9 +246,9 @@
     "semantic_hash": "01562e725ef11a7da12e248ab747a608"
   },
   "src/memora/mcp_server.py": {
-    "mtime": 1792608020.445232,
-    "seen": 1792608861.430027,
-    "ast_hash": "b0358d7ad678edcfcd0c3df403173807",
+    "mtime": 1793293982.5566447,
+    "seen": 1793294741.618205,
+    "ast_hash": "b52b8ad7774bfd1feff69d9a70a39d93",
     "semantic_hash": ""
   },
   "src/memora/models.py": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "tests/test_console.py": {
-    "mtime": 1792608019.9158504,
-    "seen": 1792608861.430027,
-    "ast_hash": "ba88f70551ba5191c6ac7fb6ced68cdd",
+    "mtime": 1793293983.7231016,
+    "seen": 1793294741.618205,
+    "ast_hash": "44d1fb9def8fcc027e79fe5a07407d9a",
     "semantic_hash": ""
   },
   "tests/test_docs.py": {
@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "tests/test_mcp.py": {
-    "mtime": 1792608019.9237285,
-    "seen": 1792608861.430027,
-    "ast_hash": "a8fc98d43b59476eae5d263af9f84bc9",
+    "mtime": 1793293983.141067,
+    "seen": 1793294741.618205,
+    "ast_hash": "bc39e2fc8e4285992df406fd5aab7c08",
     "semantic_hash": ""
   },
   "tests/test_postgres.py": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1792608462.329159,
-    "seen": 1792608861.430027,
-    "ast_hash": "9db61776fd3b29b7a90889253e6dd193",
+    "mtime": 1793294116.3185449,
+    "seen": 1793294741.618205,
+    "ast_hash": "983df9bf8c61b86b8f5717bb3a4a76de",
     "semantic_hash": ""
   },
   "compose.yaml": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "docs/changelog.md": {
-    "mtime": 1792608407.285957,
-    "seen": 1792608861.430027,
-    "ast_hash": "e3a08f0a221b03308b5a8253e8a57bad",
+    "mtime": 1793294116.7669427,
+    "seen": 1793294741.618205,
+    "ast_hash": "b0fd3b79adc0aa8f6f30ce22322ea953",
     "semantic_hash": ""
   },
   "docs/contributing.md": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1792608834.2034502,
-    "seen": 1792608861.430027,
-    "ast_hash": "50cd7858f1157d083505ea56fed6e006",
+    "mtime": 1793294117.2266974,
+    "seen": 1793294741.618205,
+    "ast_hash": "5c224fab316b61fd20d1fc498a65e462",
     "semantic_hash": ""
   },
   "docs/retrieval.md": {
@@ -624,51 +624,51 @@
     "semantic_hash": ""
   },
   "src/memora/incidents.py": {
-    "mtime": 1792608024.5122836,
-    "seen": 1792608861.430027,
-    "ast_hash": "4305938a02ae0f31cb741647d6764950",
+    "mtime": 1793294071.417297,
+    "seen": 1793294741.618205,
+    "ast_hash": "e99107265223fa30ec5449929c52cb82",
     "semantic_hash": ""
   },
   "src/memora/static/incidents.js": {
-    "mtime": 1792608747.9397075,
-    "seen": 1792608861.430027,
-    "ast_hash": "b5e022aa65fc4eef6ff95ff3d4c67b2a",
+    "mtime": 1793294532.783511,
+    "seen": 1793294741.618205,
+    "ast_hash": "699be3fca2aba7ef35da535553ae0540",
     "semantic_hash": ""
   },
   "tests/incidents.test.cjs": {
-    "mtime": 1792608407.044725,
-    "seen": 1792608861.430027,
-    "ast_hash": "5a68ad70577efe84b1d42904c1ec40d9",
+    "mtime": 1793294535.2395375,
+    "seen": 1793294741.618205,
+    "ast_hash": "30c77b7a0977ae2539e122d03a199924",
     "semantic_hash": ""
   },
   "tests/test_incidents_api.py": {
-    "mtime": 1791496304.014142,
-    "seen": 1792608861.430027,
-    "ast_hash": "22ee1c7a506c81e8e9b101a9f9b59b1b",
+    "mtime": 1793294125.0606656,
+    "seen": 1793294741.618205,
+    "ast_hash": "ec9443f402af1ef27d76749d8e4569ba",
     "semantic_hash": ""
   },
   "tests/test_incidents_domain.py": {
-    "mtime": 1792607943.2848344,
-    "seen": 1792608861.430027,
-    "ast_hash": "fb8958518da9cf051331740e8189d922",
+    "mtime": 1793294003.916338,
+    "seen": 1793294741.618205,
+    "ast_hash": "eb4a1208ffa6b5a065a7c02289eda891",
     "semantic_hash": ""
   },
   "docs/incidents.md": {
-    "mtime": 1792608834.2063718,
-    "seen": 1792608861.430027,
-    "ast_hash": "9587ea99651d518bd6405d560f425431",
+    "mtime": 1793294115.8713253,
+    "seen": 1793294741.618205,
+    "ast_hash": "d20e8dd029b6633903f7717f63af4eb8",
     "semantic_hash": ""
   },
   "src/memora/static/incidents.html": {
-    "mtime": 1792608069.3440428,
-    "seen": 1792608861.430027,
-    "ast_hash": "3065bd1f13be5a178b355d0e3385168b",
+    "mtime": 1793294187.8374667,
+    "seen": 1793294741.618205,
+    "ast_hash": "7d4d9cba29841a2d007d71f179b23dd2",
     "semantic_hash": ""
   },
   "src/memora/incident_assistant.py": {
-    "mtime": 1792608038.210312,
-    "seen": 1792608861.430027,
-    "ast_hash": "4b4fce726defe97eb840fa7b5c6bb3be",
+    "mtime": 1793294645.8159006,
+    "seen": 1793294741.618205,
+    "ast_hash": "bbb115a180dbdbfd809746ff5dc37d18",
     "semantic_hash": ""
   },
   "tests/test_incident_assistant.py": {
@@ -684,15 +684,27 @@
     "semantic_hash": ""
   },
   "src/memora/incident_insights.py": {
-    "mtime": 1792608688.7672017,
-    "seen": 1792608861.430027,
-    "ast_hash": "716dbc9efa296ed3df47cffacfad138a",
+    "mtime": 1793294033.504246,
+    "seen": 1793294741.618205,
+    "ast_hash": "c768da8451b688ebf57e3b7f0a7869e5",
     "semantic_hash": ""
   },
   "tests/test_incident_insights.py": {
     "mtime": 1792608623.3876796,
     "seen": 1792608861.430027,
     "ast_hash": "60529ceb100b47bb8ddbcf75d9b04d40",
+    "semantic_hash": ""
+  },
+  "tests/test_incident_context_budget.py": {
+    "mtime": 1793294666.85567,
+    "seen": 1793294741.618205,
+    "ast_hash": "42d8337933c581ad4c509ce31cb3a5ac",
+    "semantic_hash": ""
+  },
+  "tests/test_incident_guidance.py": {
+    "mtime": 1793294197.280819,
+    "seen": 1793294741.618205,
+    "ast_hash": "634e38ec4f0dc656b7affc3d78ca81e7",
     "semantic_hash": ""
   }
 }

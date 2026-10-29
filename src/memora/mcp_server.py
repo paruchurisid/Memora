@@ -6,7 +6,13 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from .auth import MemoryError
 from .incident_assistant import IncidentAssistant
 from .incident_insights import IncidentInsights
-from .incidents import IncidentChatInput, IncidentCreate, IncidentStore, IncidentUpdate
+from .incidents import (
+    FixAttemptInput,
+    IncidentChatInput,
+    IncidentCreate,
+    IncidentStore,
+    IncidentUpdate,
+)
 from .models import (
     AccessInput,
     AccessRules,
@@ -477,6 +483,60 @@ def create_mcp(service, user=None, source="stdio", **settings):
             identity,
             incident_id,
             IncidentChatInput(prompt=prompt, idempotency_key=idempotency_key),
+        )
+
+    @server.tool(name="incident.attempt")
+    def incident_attempt(incident_id: str, action: str) -> dict[str, Any]:
+        """Record a proposed fix as not tested. A person must confirm any observed outcome.
+
+        Does not perform the action or claim it worked. The attempt is shared with the team.
+        """
+        return {
+            "incident": incidents.add_attempt(
+                incident_actor(), incident_id, FixAttemptInput(action=action)
+            )
+        }
+
+    @server.tool(name="incident.next_steps")
+    def incident_next_steps(incident_id: str, idempotency_key: str | None = None) -> dict[str, Any]:
+        """Suggest a few evidence-backed checks, considering prior attempts and their outcomes.
+
+        Suggestions remain untested until a person records results. Saved in shared ticket chat.
+        """
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Suggest next steps for this incident.",
+                purpose="next_steps",
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    @server.tool(name="incident.compare_fix")
+    def incident_compare_fix(
+        incident_id: str, related_incident_id: str, idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """Compare one AI-reviewed related ticket's fix against current evidence before reuse.
+
+        Highlights differences, recurrence risks, missing evidence, and verification checks.
+        Does not apply a fix or confirm recovery. Saved in shared ticket chat.
+        """
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Compare this earlier fix.",
+                purpose="compare_fix",
+                related_incident_id=related_incident_id,
+                idempotency_key=idempotency_key,
+            ),
         )
 
     @server.tool(name="incident.catch_up")

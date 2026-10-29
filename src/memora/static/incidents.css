@@ -826,6 +826,7 @@ dialog .form-error {
 .ticket-ai-heading {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
@@ -1100,6 +1101,82 @@ dialog .form-error {
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+.attempts-panel {
+  padding: 23px 24px;
+  border-bottom: 1px solid #e3eaf5;
+}
+.attempts-panel > .muted {
+  margin: 8px 0 14px;
+  line-height: 1.6;
+}
+.attempt-card {
+  border: 1px solid #e0e7f0;
+  border-radius: 9px;
+  padding: 14px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.attempt-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.attempt-meta .muted {
+  font-size: 0.65rem;
+}
+.attempt-action,
+.attempt-result {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.attempt-action {
+  font-weight: 600;
+}
+.attempt-result {
+  color: #536174;
+}
+.badge.attempt-worked {
+  color: #2d805a;
+  background: #e5f5ec;
+}
+.badge.attempt-failed {
+  color: #a84b4b;
+  background: #fff0ee;
+}
+.badge.attempt-temporary {
+  color: #99651c;
+  background: #fff3da;
+}
+.attempt-outcome-form {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #edf0f5;
+}
+.attempt-outcome-form label,
+.attempt-composer label {
+  margin: 10px 0 5px;
+  font-size: 0.73rem;
+}
+.attempt-outcome-form select,
+.attempt-composer select {
+  max-width: 240px;
+}
+.attempt-outcome-form textarea,
+.attempt-composer textarea {
+  font-size: 0.78rem;
+}
+.attempt-outcome-form button {
+  margin-top: 8px;
+}
+.attempt-composer {
+  padding-top: 10px;
+}
+.compare-fix {
+  margin-top: 12px;
 }
 #catch-up {
   border-color: #bfd0ef;

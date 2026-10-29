@@ -204,6 +204,7 @@ class IncidentInsights:
             "title": candidate["title"],
             "status": candidate["status"],
             "affected_service": candidate["affected_service"],
+            "summary": candidate["summary"],
             "root_cause": cause,
             "resolution": fix,
             "source_version": candidate["version"],
