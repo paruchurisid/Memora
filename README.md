@@ -83,21 +83,34 @@ projects and categories, with **Create new** for deliberate additions. Choices
 include only accessible archives and standard categories. Capitalization and
 extra whitespace reuse an accessible existing name instead of creating a variant.
 
-### Shared collections
+### Standalone notes and project folders
 
-In **Conversation library**, use **New collection** to create a folder visible to
-everyone who joins the workspace. Teammates can contribute to the same collection:
-open **All conversations**, select a shared chat, choose **Add to collection**, and
-click **Add chat**. Each chat keeps its own author, overview, and full transcript.
-A chat can belong to multiple collections; project/category/tag metadata stays
-independent. Existing project labels are not automatically converted to folders.
+Use **Conversation library → New note** to create a note that appears as its own
+item in the left-hand list alongside saved chats. It starts private and preserves
+your original text without calling the AI model. Open it to edit its content/title,
+change project/category/tags, or explicitly share it with the team. Notes on
+individual chats remain available separately.
 
-Private archives cannot be added. The owner must explicitly share the overview
-and transcript first. Making an archive private removes it from every collection;
-sharing it again does not silently restore those memberships. **Remove** removes
-the collection entry without deleting the original chat. All joined participants
-can organize already shared chats, but only the original owner can edit the chat's
-metadata or sharing setting. Collections and membership persist across restarts.
+Use **New folder** to create a named project folder. Select a folder first to create
+a subfolder inside it, or choose the parent with **Inside folder**. New folders
+default to private; choose team sharing for a top-level shared folder. Subfolders
+inherit their parent's sharing. The folder tree and breadcrumbs navigate levels;
+**Rename / move folder** changes a folder's name or parent. Cycles and duplicate
+sibling names within the same sharing scope are rejected.
+
+Open any chat/note and choose a destination under **Project folders**. **Add item**
+allows multiple folder placements, **Move item here** replaces placements in folders
+you can access, and **Remove** only removes a placement. Private items can go in
+your private folders, but must be explicitly shared before entering team folders.
+Making a shared item private removes it from team folders and other browsers'
+private folders, preserving placements in your own private folders. Sharing it
+again does not restore removed placements. Team folders can be organized by joined
+teammates; source editing remains owner-only. Folders, nesting, and notes persist.
+
+Existing shared collections become top-level team folders without losing their
+contents. Project/category labels remain separate metadata and are not converted
+automatically into folders. New standalone notes save into the selected private
+folder, or All items if no private folder is selected.
 
 ## Developer interfaces
 

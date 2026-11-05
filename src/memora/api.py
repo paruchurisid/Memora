@@ -287,14 +287,14 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     def conversation_library(query: str = "", user=Depends(shared_context_member)):
         return {
             "records": shared_context.library_list(user.owned, query),
-            "collections": shared_context.library_collections(),
+            "collections": shared_context.library_collections(user.owned),
             "organization": shared_context.library_organization(user.owned),
         }
 
     @app.post("/shared-context/api/library/collections", status_code=201)
     def conversation_collection_create(body: dict, user=Depends(shared_context_member)):
         try:
-            collection_id = shared_context.library_collection_create(body, user.id)
+            collection_id = shared_context.library_collection_create(body, user.id, user.owned)
         except ValueError as exc:
             raise MemoryError(str(exc), 422) from exc
         return {"collection_id": collection_id}
@@ -304,7 +304,7 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
         collection_id: str, body: dict, user=Depends(shared_context_member)
     ):
         try:
-            changed = shared_context.library_collection_change(collection_id, body)
+            changed = shared_context.library_collection_change(collection_id, body, user.owned)
         except ValueError as exc:
             raise MemoryError(str(exc), 422) from exc
         if not changed:

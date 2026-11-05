@@ -2,6 +2,13 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-11-04 — Standalone notes and nested project folders
+
+- Added standalone user-authored notes as independent library items, with original-text editing, search, private defaults, explicit sharing, and folder placement.
+- Extended collections into private/team project folders with subfolders, breadcrumb navigation, rename/reparent controls, and item add/move/remove actions. Legacy collections remain top-level team folders.
+- Enforced folder access, inherited subfolder sharing, duplicate sibling names, cycle prevention, and private-source isolation. No folder action automatically shares an item.
+- Verified 23 targeted backend tests and 15 frontend tests covering persistence, privacy, standalone-note editing, folder hierarchy, renaming, moving, and existing library/workspace behavior.
+
 ## 2026-10-27 — User notes and reusable organization choices
 
 - Added attributed user notes alongside archive overviews. Accessible shared-chat readers can contribute, authors edit/delete their own notes, and notes inherit archive privacy and participate in search.

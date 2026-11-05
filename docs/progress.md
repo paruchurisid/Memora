@@ -2,6 +2,13 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## Standalone notes and nested project folders (2026-11-04)
+
+- Standalone notes appear beside chats in the library list. Notes start private, bypass the model, retain original text, and support editing, search, explicit sharing, comments, and folder organization.
+- Nested private/team folders include a tree, breadcrumbs, create/rename/reparent controls, and item add/move/remove actions. Existing collections migrate as top-level team folders on read, preserving their contents.
+- Subfolders inherit sharing; private folder names/memberships/counts are filtered by ownership. Private items cannot enter team folders. Source revocation removes inaccessible placements while preserving the owner's private organization.
+- Validation: **23 targeted backend tests and 15 frontend tests passed**, covering author permissions, persistence, note editing, private folder isolation, cycle rejection, nested navigation, and legacy behavior.
+
 ## User notes and organization choices (2026-10-27)
 
 - Added human-authored notes with contributor attribution, edit/delete controls, and inherited archive visibility. Notes remain separate from generated summaries and source transcripts, and are included in authorized search.

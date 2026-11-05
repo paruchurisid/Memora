@@ -23,6 +23,7 @@ let libraryRecords = [],
   selectedCollection = "",
   librarySelection = null,
   libraryImport = false,
+  folderEditing = "",
   libraryRequest = 0;
 function organizationPicker(prefix, field, value = "") {
   const names = [
@@ -112,6 +113,18 @@ function libraryFilters() {
   }
   renderCollections();
 }
+function folderPath(id) {
+  const names = [],
+    seen = new Set();
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const folder = libraryCollections.find((item) => item.id === id);
+    if (!folder) break;
+    names.unshift(folder.name);
+    id = folder.parent_id || "";
+  }
+  return names.join(" / ");
+}
 function renderCollections() {
   if (
     !libraryCollections.some(
@@ -119,20 +132,43 @@ function renderCollections() {
     )
   )
     selectedCollection = "";
-  libraryElement("library-collections").innerHTML =
-    `<button class="collection-card" data-collection="" aria-pressed="${!selectedCollection}"><strong>All conversations</strong><span>Shared chats and your private archives</span></button>` +
-    libraryCollections
-      .map(
-        (collection) =>
-          `<button class="collection-card" data-collection="${escapeLibrary(collection.id)}" aria-pressed="${selectedCollection === collection.id}"><strong>${escapeLibrary(collection.name)}</strong><span>${collection.conversation_count} shared chat${collection.conversation_count === 1 ? "" : "s"} · Created by ${escapeLibrary(collection.author)}</span></button>`,
+  const tree = (parent = "", seen = new Set()) =>
+    `<ul class="folder-tree">${libraryCollections
+      .filter(
+        (folder) => (folder.parent_id || "") === parent && !seen.has(folder.id),
       )
-      .join("");
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(
+        (folder) =>
+          `<li><button class="collection-card" data-collection="${escapeLibrary(folder.id)}" aria-pressed="${selectedCollection === folder.id}"><strong>▱ ${escapeLibrary(folder.name)}</strong><span>${folder.conversation_count} items · ${folder.visibility === "private" ? "Private" : "Team"} · ${escapeLibrary(folder.author)}</span></button>${tree(folder.id, new Set([...seen, folder.id]))}</li>`,
+      )
+      .join("")}</ul>`;
+  libraryElement("library-collections").innerHTML =
+    `<button class="collection-card" data-collection="" aria-pressed="${!selectedCollection}"><strong>All conversations & notes</strong><span>Shared items and your private items</span></button>` +
+    tree();
   const active = libraryCollections.find(
     (collection) => collection.id === selectedCollection,
   );
   libraryElement("collection-context").textContent = active
-    ? `${active.name} · Each conversation keeps its own author and original transcript. Only explicitly shared chats appear here.`
-    : "All accessible conversations, including your private archives.";
+    ? `${folderPath(active.id)} · ${active.visibility === "private" ? "Private folder" : "Team folder — only explicitly shared items"}. Chats and notes keep their own authors.`
+    : "All accessible chats and standalone notes.";
+  const ancestors = [];
+  let cursor = active;
+  while (cursor) {
+    ancestors.unshift(cursor);
+    cursor = libraryCollections.find(
+      (folder) => folder.id === cursor.parent_id,
+    );
+  }
+  libraryElement("folder-breadcrumbs").innerHTML =
+    `<button class="quiet-button" data-folder-path="">All items</button>` +
+    ancestors
+      .map(
+        (folder) =>
+          `<span> / </span><button class="quiet-button" data-folder-path="${escapeLibrary(folder.id)}">${escapeLibrary(folder.name)}</button>`,
+      )
+      .join("");
+  libraryElement("folder-edit").hidden = !active;
 }
 function renderLibrary() {
   const project = libraryElement("library-project").value,
@@ -153,14 +189,14 @@ function renderLibrary() {
     records
       .map(
         (record) =>
-          `<button class="library-card ${librarySelection === record.id ? "is-selected" : ""}" data-archive="${escapeLibrary(record.id)}"><span class="library-card-meta">${escapeLibrary(record.project)} · ${escapeLibrary(record.category)}</span><strong>${escapeLibrary(record.title)}</strong><span class="library-preview">${escapeLibrary(record.summary)}</span><span>${escapeLibrary(record.author)} · ${escapeLibrary(record.source)} · ${record.exchange_count} exchange${record.exchange_count === 1 ? "" : "s"}</span><span>${record.visibility === "private" ? "Private · only you" : "Shared with team"} · ${escapeLibrary(new Date(record.updated_at * 1000).toLocaleDateString())}</span>${record.tags.length ? `<span>${record.tags.map((tag) => `#${escapeLibrary(tag)}`).join(" ")}</span>` : ""}</button>`,
+          `<button class="library-card ${record.kind === "note" ? "note-user" : ""} ${librarySelection === record.id ? "is-selected" : ""}" data-archive="${escapeLibrary(record.id)}"><span class="library-card-meta">${record.kind === "note" ? "Standalone note" : "Chat"} · ${escapeLibrary(record.project)} · ${escapeLibrary(record.category)}</span><strong>${escapeLibrary(record.title)}</strong><span class="library-preview">${escapeLibrary(record.summary)}</span><span>${escapeLibrary(record.author)} · ${escapeLibrary(record.source)}${record.kind === "note" ? "" : ` · ${record.exchange_count} exchange${record.exchange_count === 1 ? "" : "s"}`}</span><span>${record.visibility === "private" ? "Private · only you" : "Shared with team"} · ${escapeLibrary(new Date(record.updated_at * 1000).toLocaleDateString())}</span>${record.tags.length ? `<span>${record.tags.map((tag) => `#${escapeLibrary(tag)}`).join(" ")}</span>` : ""}</button>`,
       )
       .join("") ||
     (selectedCollection
-      ? '<div class="library-empty"><h2>No matching chats in this collection</h2><p>Open All conversations, select a shared chat, and use Add to collection. Clear search or filters to see any chats already added.</p></div>'
-      : '<div class="library-empty"><h2>No conversations here yet</h2><p>Save a chat from the workspace or import a transcript. Try clearing filters if you have already saved conversations.</p></div>');
+      ? '<div class="library-empty"><h2>No matching items in this folder</h2><p>Open All conversations &amp; notes, choose an item, and add or move it to this folder. New notes save directly into a selected private folder. Clear search or filters to see existing items.</p></div>'
+      : '<div class="library-empty"><h2>No chats or notes here yet</h2><p>Use New note, save a chat, or import a transcript. Try clearing filters if you have already saved items.</p></div>');
   libraryStatus(
-    `${records.length} accessible conversation${records.length === 1 ? "" : "s"}`,
+    `${records.length} accessible item${records.length === 1 ? "" : "s"}`,
   );
 }
 async function refreshLibrary() {
@@ -214,6 +250,29 @@ async function openLibraryRecord(id) {
       libraryElement("library-detail").querySelector(".library-summary"),
       libraryElement("library-detail").querySelector("small"),
     );
+    if (record.kind === "note") {
+      heading.textContent = "Standalone user note";
+      overview.className = "note-block note-user note-standalone";
+      overview.querySelector(".library-summary").textContent = record.content;
+      overview.querySelector("small").textContent =
+        `Written by ${record.author}. This is your original text, not an AI summary.`;
+      libraryElement("library-detail").querySelector(
+        ".library-transcript",
+      ).hidden = true;
+      if (editable)
+        libraryElement("library-edit").insertAdjacentHTML(
+          "afterbegin",
+          `<label>Note content<textarea name="content" rows="8" maxlength="20000" required>${escapeLibrary(record.content)}</textarea></label>`,
+        );
+      if (editable)
+        libraryElement("library-edit").querySelector("button").textContent =
+          "Save note and organization";
+      if (editable)
+        libraryElement("library-share").textContent =
+          record.visibility === "private"
+            ? "Share note with team"
+            : "Make private";
+    }
     if (editable) {
       for (const field of ["project", "category"]) {
         const input = libraryElement("library-edit").querySelector(
@@ -252,7 +311,9 @@ async function openLibraryRecord(id) {
         if (
           record.visibility === "private" &&
           !window.confirm(
-            "Share this entire saved conversation, including its overview, user notes, and raw transcript, with everyone in this demo workspace?",
+            record.kind === "note"
+              ? "Share this note and its comments with everyone in this demo workspace?"
+              : "Share this entire saved conversation, including its overview, user notes, and raw transcript, with everyone in this demo workspace?",
           )
         )
           return;
@@ -278,7 +339,7 @@ function renderUserNotes(record) {
   const notes = record.notes || [];
   const markup = `<section class="user-notes"><h3>User notes</h3><p>Written by people. Notes follow this conversation’s sharing setting${record.visibility === "team" ? " and are visible to the team" : " and stay private"}.</p><div>${notes.map((note) => `<article class="note-block note-user"><strong>User note · ${escapeLibrary(note.author)}</strong><small>${escapeLibrary(new Date(note.updated_at * 1000).toLocaleString())}</small><p class="user-note-content">${escapeLibrary(note.content)}</p>${note.can_edit ? `<button type="button" class="quiet-button" data-edit-note="${escapeLibrary(note.id)}">Edit note</button><button type="button" class="quiet-button" data-delete-note="${escapeLibrary(note.id)}">Delete note</button><form data-note-edit-form="${escapeLibrary(note.id)}" hidden><label>Edit your note<textarea name="content" rows="4" maxlength="8000" required>${escapeLibrary(note.content)}</textarea></label><button class="quiet-button">Save note</button><button type="button" class="quiet-button" data-cancel-note="${escapeLibrary(note.id)}">Cancel</button></form>` : ""}</article>`).join("") || "<p>No user notes yet. Add your own observations, corrections, or next steps below.</p>"}</div><form id="note-add-form"><label for="user-note-content">Your note</label><textarea id="user-note-content" rows="4" maxlength="8000" required placeholder="What would you like teammates or your future self to know?"></textarea><button class="quiet-button">Add note</button><p id="note-error" role="alert"></p></form></section>`;
   libraryElement("library-detail")
-    .querySelector(".note-ai, .note-excerpts")
+    .querySelector(".note-ai, .note-excerpts, .note-standalone")
     .insertAdjacentHTML("afterend", markup);
   const panel = libraryElement("library-detail").querySelector(".user-notes");
   const change = async (body, form) => {
@@ -341,12 +402,10 @@ function renderCollectionMembership(record) {
     ids.includes(collection.id),
   );
   const available = libraryCollections.filter(
-    (collection) => !ids.includes(collection.id),
+    (collection) =>
+      record.visibility === "team" || collection.visibility === "private",
   );
-  const markup =
-    record.visibility === "team"
-      ? `<section class="collection-membership"><h3>Shared collections</h3><p>Add this shared chat to a teammate’s collection or one you created.</p><div class="collection-memberships">${memberships.map((collection) => `<span>${escapeLibrary(collection.name)} <button class="quiet-button" data-remove-collection="${escapeLibrary(collection.id)}" aria-label="Remove from ${escapeLibrary(collection.name)}">Remove</button></span>`).join("") || "Not in a collection yet."}</div>${available.length ? `<form id="collection-add-form"><label for="collection-destination">Add to collection</label><select id="collection-destination">${available.map((collection) => `<option value="${escapeLibrary(collection.id)}">${escapeLibrary(collection.name)}</option>`).join("")}</select><button class="quiet-button">Add chat</button></form>` : `<p>${libraryCollections.length ? "This chat is in every available collection." : "Use New collection above to create a shared folder."}</p>`}</section>`
-      : `<section class="collection-membership"><h3>Shared collections</h3><p>This chat is private. Share its overview and transcript with the team before adding it to a shared collection.</p></section>`;
+  const markup = `<section class="collection-membership"><h3>Project folders</h3><p>${record.visibility === "team" ? "Organize this shared item without changing its contents." : "This chat is private. You can organize it in private folders. Share it explicitly before placing it in a team folder."}</p><div class="collection-memberships">${memberships.map((collection) => `<span>${escapeLibrary(folderPath(collection.id))} <button class="quiet-button" data-remove-collection="${escapeLibrary(collection.id)}" aria-label="Remove from ${escapeLibrary(collection.name)}">Remove</button></span>`).join("") || "Not in a folder yet."}</div>${available.length ? `<form id="collection-add-form"><label for="collection-destination">Destination folder</label><select id="collection-destination">${available.map((collection) => `<option value="${escapeLibrary(collection.id)}">${escapeLibrary(folderPath(collection.id))}</option>`).join("")}</select><button class="quiet-button">Add item</button><button type="button" class="quiet-button" id="folder-move-item">Move item here</button></form>` : "<p>Use New folder to create a destination. Private items cannot go in team folders.</p>"}</section>`;
   libraryElement("library-detail")
     .querySelector(".library-transcript")
     .insertAdjacentHTML("beforebegin", markup);
@@ -365,6 +424,9 @@ function renderCollectionMembership(record) {
     event.preventDefault();
     change(libraryElement("collection-destination").value, "add");
   });
+  libraryElement("folder-move-item")?.addEventListener("click", () =>
+    change(libraryElement("collection-destination").value, "move"),
+  );
   for (const button of libraryElement("library-detail").querySelectorAll(
     "[data-remove-collection]",
   ))
@@ -386,10 +448,72 @@ libraryElement("view-library").addEventListener("click", () =>
 libraryElement("view-workspace").addEventListener("click", () =>
   showLibrary(false),
 );
-libraryElement("new-collection").addEventListener("click", () => {
+function openFolderForm(id = "") {
+  folderEditing = id;
+  const folder = libraryCollections.find((item) => item.id === id);
   libraryElement("collection-create-form").hidden = false;
   libraryElement("collection-create-error").textContent = "";
+  libraryElement("collection-name").value = folder?.name || "";
+  libraryElement("collection-create-submit").textContent = folder
+    ? "Save folder"
+    : "Create folder";
+  const candidates = libraryCollections.filter((item) => {
+    if (folder && item.visibility !== folder.visibility) return false;
+    let cursor = item;
+    const seen = new Set();
+    while (cursor && !seen.has(cursor.id)) {
+      if (cursor.id === id) return false;
+      seen.add(cursor.id);
+      cursor = libraryCollections.find(
+        (candidate) => candidate.id === cursor.parent_id,
+      );
+    }
+    return true;
+  });
+  libraryElement("folder-parent").innerHTML =
+    '<option value="">Top level</option>' +
+    candidates
+      .map(
+        (item) =>
+          `<option value="${escapeLibrary(item.id)}">${escapeLibrary(folderPath(item.id))}</option>`,
+      )
+      .join("");
+  libraryElement("folder-parent").value = folder
+    ? folder.parent_id || ""
+    : selectedCollection;
+  libraryElement("folder-visibility").value = folder?.visibility || "private";
+  updateFolderVisibility();
   libraryElement("collection-name").focus();
+}
+function updateFolderVisibility() {
+  const parent = libraryCollections.find(
+    (item) => item.id === libraryElement("folder-parent").value,
+  );
+  const folder = libraryCollections.find((item) => item.id === folderEditing);
+  libraryElement("folder-visibility").disabled = Boolean(parent || folder);
+  if (parent || folder)
+    libraryElement("folder-visibility").value =
+      (parent || folder).visibility || "team";
+}
+libraryElement("folder-parent").addEventListener(
+  "change",
+  updateFolderVisibility,
+);
+libraryElement("new-collection").addEventListener("click", () =>
+  openFolderForm(),
+);
+libraryElement("folder-edit").addEventListener("click", () =>
+  openFolderForm(selectedCollection),
+);
+libraryElement("folder-breadcrumbs").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-folder-path]");
+  if (!button) return;
+  selectedCollection = button.dataset.folderPath;
+  librarySelection = null;
+  libraryElement("library-detail").textContent =
+    "Select a chat or note from this folder.";
+  renderCollections();
+  renderLibrary();
 });
 libraryElement("collection-create-cancel").addEventListener("click", () => {
   libraryElement("collection-create-form").hidden = true;
@@ -400,15 +524,23 @@ libraryElement("collection-create-form").addEventListener(
     event.preventDefault();
     libraryElement("collection-create-submit").disabled = true;
     try {
-      const data = await libraryApi("/collections", {
-        name: libraryElement("collection-name").value.trim(),
-      });
-      selectedCollection = data.collection_id;
+      const data = await libraryApi(
+        folderEditing
+          ? `/collections/${encodeURIComponent(folderEditing)}`
+          : "/collections",
+        {
+          name: libraryElement("collection-name").value.trim(),
+          parent_id: libraryElement("folder-parent").value,
+          visibility: libraryElement("folder-visibility").value,
+          ...(folderEditing ? { action: "rename" } : {}),
+        },
+      );
+      selectedCollection = folderEditing || data.collection_id;
       libraryElement("collection-create-form").reset();
       libraryElement("collection-create-form").hidden = true;
       librarySelection = null;
       libraryElement("library-detail").textContent =
-        "Select a shared conversation to read it. To contribute, open All conversations, choose a shared chat, and use Add to collection.";
+        "Select a chat or note to read it. Open All conversations & notes to add or move items into this folder.";
       await refreshLibrary();
     } catch (error) {
       libraryElement("collection-create-error").textContent = error.message;
@@ -427,6 +559,65 @@ libraryElement("library-collections").addEventListener("click", (event) => {
   renderCollections();
   renderLibrary();
 });
+libraryElement("new-standalone-note").addEventListener("click", async () => {
+  libraryElement("standalone-note-form").reset();
+  libraryElement("standalone-note-error").textContent = "";
+  libraryElement("standalone-note-submit").disabled = true;
+  libraryElement("standalone-organization").textContent =
+    "Loading organization choices…";
+  libraryElement("standalone-note-dialog").showModal();
+  try {
+    const data = await libraryApi();
+    if (data.organization) libraryOrganization = data.organization;
+    libraryElement("standalone-organization").innerHTML =
+      organizationPicker("standalone", "project") +
+      organizationPicker("standalone", "category", "General");
+    for (const field of ["project", "category"])
+      bindOrganizationPicker("standalone", field);
+    libraryElement("standalone-note-submit").disabled = false;
+  } catch (error) {
+    libraryElement("standalone-note-error").textContent = error.message;
+  }
+});
+libraryElement("standalone-note-cancel").addEventListener("click", () =>
+  libraryElement("standalone-note-dialog").close(),
+);
+libraryElement("standalone-note-form").addEventListener(
+  "submit",
+  async (event) => {
+    event.preventDefault();
+    libraryElement("standalone-note-submit").disabled = true;
+    try {
+      const { record } = await libraryApi("", {
+        kind: "note",
+        title: libraryElement("standalone-title").value.trim(),
+        content: libraryElement("standalone-content").value.trim(),
+        project: organizationValue("standalone", "project"),
+        category: organizationValue("standalone", "category"),
+      });
+      const folder = libraryCollections.find(
+        (item) => item.id === selectedCollection,
+      );
+      if (folder?.visibility === "private") {
+        try {
+          await libraryApi(`/collections/${folder.id}`, {
+            record_id: record.id,
+            action: "add",
+          });
+        } catch {
+          selectedCollection = "";
+        }
+      } else selectedCollection = "";
+      libraryElement("standalone-note-dialog").close();
+      librarySelection = record.id;
+      showLibrary(true);
+    } catch (error) {
+      libraryElement("standalone-note-error").textContent = error.message;
+    } finally {
+      libraryElement("standalone-note-submit").disabled = false;
+    }
+  },
+);
 async function openArchiveDialog(importing) {
   libraryImport = importing;
   libraryElement("archive-form").reset();
@@ -514,6 +705,7 @@ const libraryPoll = setInterval(() => {
   if (
     !document.hidden &&
     !libraryElement("conversation-library").hidden &&
+    !libraryElement("standalone-note-dialog").open &&
     libraryElement("collection-create-form").hidden &&
     !libraryElement("collection-add-form")?.contains(document.activeElement) &&
     !libraryElement("library-edit")?.contains(document.activeElement) &&

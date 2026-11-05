@@ -46,6 +46,157 @@ function setup(t, handler, preferences = {}) {
 }
 const response = (data, ok = true) => ({ ok, json: async () => data });
 
+test("standalone notes appear in the list and edit their full original text", async (t) => {
+  const items = [],
+    writes = [];
+  const win = setup(t, (path, options) => {
+    if (options.method === "POST") {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      if (!items.length)
+        items.push({
+          ...record,
+          id: "standalone1",
+          kind: "note",
+          title: body.title,
+          content: body.content,
+          summary: body.content,
+          turns: [],
+          source: "User note",
+          summary_method: "User-authored note",
+          notes: [],
+        });
+      else Object.assign(items[0], body, { summary: body.content });
+      return response({ record: items[0] });
+    }
+    return response(
+      path.endsWith("/standalone1")
+        ? { record: items[0] }
+        : { records: items, collections: [] },
+    );
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  doc.getElementById("new-standalone-note").click();
+  await tick();
+  doc.getElementById("standalone-title").value = "My own plan";
+  doc.getElementById("standalone-content").value =
+    "<script>literal note</script>";
+  doc
+    .getElementById("standalone-note-form")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.equal(writes[0].kind, "note");
+  assert.match(
+    doc.querySelector("[data-archive]").textContent,
+    /Standalone note/,
+  );
+  assert.match(
+    doc.querySelector(".note-standalone").textContent,
+    /literal note/,
+  );
+  assert.equal(doc.querySelector(".note-standalone script"), null);
+  assert.equal(doc.querySelector(".library-transcript").hidden, true);
+  doc.querySelector('#library-edit textarea[name="content"]').value =
+    "Revised plan";
+  doc
+    .getElementById("library-edit")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.equal(writes[1].content, "Revised plan");
+  assert.equal(
+    doc.querySelector(".note-standalone .library-summary").textContent,
+    "Revised plan",
+  );
+});
+
+test("nested folders browse with breadcrumbs and support rename and subfolder creation", async (t) => {
+  const folders = [
+    {
+      id: "root",
+      name: "Platform",
+      parent_id: "",
+      visibility: "private",
+      author: "Sam",
+      conversation_count: 0,
+    },
+    {
+      id: "child",
+      name: "Research",
+      parent_id: "root",
+      visibility: "private",
+      author: "Sam",
+      conversation_count: 0,
+    },
+  ];
+  const writes = [];
+  const win = setup(t, (path, options) => {
+    if (options.method === "POST") {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      if (body.action === "rename") {
+        Object.assign(folders[1], body);
+        return response({ ok: true });
+      }
+      folders.push({
+        id: "new-subfolder",
+        ...body,
+        author: "Sam",
+        conversation_count: 0,
+      });
+      return response({ collection_id: "new-subfolder" });
+    }
+    return response({ records: [], collections: folders });
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  assert.ok(
+    doc
+      .querySelector('[data-collection="root"]')
+      .parentElement.querySelector('[data-collection="child"]'),
+  );
+  doc.querySelector('[data-collection="child"]').click();
+  assert.match(
+    doc.getElementById("folder-breadcrumbs").textContent,
+    /Platform.*Research/,
+  );
+  doc.getElementById("folder-edit").click();
+  assert.equal(doc.querySelector('#folder-parent option[value="child"]'), null);
+  doc.getElementById("collection-name").value = "Findings";
+  doc
+    .getElementById("collection-create-form")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.equal(writes[0].action, "rename");
+  assert.match(
+    doc.getElementById("folder-breadcrumbs").textContent,
+    /Findings/,
+  );
+  doc.getElementById("new-collection").click();
+  assert.equal(doc.getElementById("folder-parent").value, "child");
+  assert.equal(doc.getElementById("folder-visibility").disabled, true);
+  doc.getElementById("collection-name").value = "Evidence";
+  doc
+    .getElementById("collection-create-form")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.equal(writes[1].parent_id, "child");
+  assert.match(
+    doc.getElementById("folder-breadcrumbs").textContent,
+    /Platform.*Findings.*Evidence/,
+  );
+});
+
 test("user notes stay distinct from AI summaries, support editing, and retain source labels without colors", async (t) => {
   const current = {
     ...record,
@@ -210,7 +361,9 @@ test("creating a shared collection selects it without moving a private chat", as
       new win.Event("submit", { bubbles: true, cancelable: true }),
     );
   await tick();
-  assert.deepEqual(writes, [{ name: "Design notes" }]);
+  assert.deepEqual(writes, [
+    { name: "Design notes", parent_id: "", visibility: "private" },
+  ]);
   assert.equal(
     doc
       .querySelector('[data-collection="new-folder"]')

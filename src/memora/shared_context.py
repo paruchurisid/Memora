@@ -95,20 +95,30 @@ class SharedContext:
             "collections": {},
         }
 
-    def library_collections(self):
+    @staticmethod
+    def _folder_visible(folder, owned):
+        return folder.get("visibility", "team") == "team" or folder.get("owner") in owned
+
+    def library_collections(self, owned=None):
+        owned = owned or []
         with self.lock:
             return [
                 {
                     "id": collection_id,
                     "name": collection["name"],
                     "author": collection["author"],
+                    "parent_id": collection.get("parent_id", ""),
+                    "visibility": collection.get("visibility", "team"),
+                    "can_edit": True,
                     "conversation_count": sum(
                         1
                         for record_id in collection["record_ids"]
                         if self.state["library"].get(record_id, {}).get("visibility") == "team"
+                        or self.state["library"].get(record_id, {}).get("owner") in owned
                     ),
                 }
                 for collection_id, collection in self.state["collections"].items()
+                if self._folder_visible(collection, owned)
             ]
 
     def library_organization(self, owned):
@@ -179,13 +189,27 @@ class SharedContext:
             self._save_locked()
             return True
 
-    def library_collection_create(self, body, participant):
+    def library_collection_create(self, body, participant, owned=None):
+        owned = owned or [participant]
         name = text_field(body, "name", 80)
+        parent_id = text_field(body, "parent_id", 80)
         if not name:
             raise ValueError("Enter a collection name")
         with self.lock:
+            parent = self.state["collections"].get(parent_id) if parent_id else None
+            if parent_id and (parent is None or not self._folder_visible(parent, owned)):
+                raise ValueError("Parent folder not found")
+            visibility = (
+                parent.get("visibility", "team") if parent else body.get("visibility", "team")
+            )
+            if visibility not in ("private", "team"):
+                raise ValueError("Folder visibility must be private or team")
+            owner = parent.get("owner", participant) if parent else participant
             if any(
                 item["name"].casefold() == name.casefold()
+                and item.get("parent_id", "") == parent_id
+                and item.get("visibility", "team") == visibility
+                and self._folder_visible(item, owned)
                 for item in self.state["collections"].values()
             ):
                 raise ValueError(
@@ -196,23 +220,65 @@ class SharedContext:
                 "name": name,
                 "author": self.state["participants"][participant]["name"],
                 "record_ids": [],
+                "parent_id": parent_id,
+                "visibility": visibility,
+                "owner": owner,
             }
             self.state["revision"] += 1
             self._save_locked()
             return collection_id
 
-    def library_collection_change(self, collection_id, body):
+    def library_collection_change(self, collection_id, body, owned=None):
+        owned = owned or []
         record_id = text_field(body, "record_id", 80)
         action = body.get("action")
-        if action not in ("add", "remove"):
-            raise ValueError("Choose add or remove")
+        if action not in ("add", "remove", "move", "rename", "reparent"):
+            raise ValueError("Choose add, remove, move, rename, or reparent")
         with self.lock:
             collection = self.state["collections"].get(collection_id)
+            if collection is None or not self._folder_visible(collection, owned):
+                return False
+            if action in ("rename", "reparent"):
+                name = text_field(body, "name", 80, collection["name"])
+                if not name:
+                    raise ValueError("Enter a folder name")
+                parent_id = text_field(body, "parent_id", 80, collection.get("parent_id", ""))
+                parent = self.state["collections"].get(parent_id) if parent_id else None
+                if parent_id and (parent is None or not self._folder_visible(parent, owned)):
+                    return False
+                cursor = parent_id
+                while cursor:
+                    if cursor == collection_id:
+                        raise ValueError("A folder cannot be moved inside itself or its subfolders")
+                    cursor = self.state["collections"][cursor].get("parent_id", "")
+                if parent and (
+                    parent.get("visibility", "team") != collection.get("visibility", "team")
+                ):
+                    raise ValueError("Move folders within the same sharing scope")
+                if any(
+                    key != collection_id
+                    and item["name"].casefold() == name.casefold()
+                    and item.get("parent_id", "") == parent_id
+                    and item.get("visibility", "team") == collection.get("visibility", "team")
+                    and self._folder_visible(item, owned)
+                    for key, item in self.state["collections"].items()
+                ):
+                    raise ValueError("A folder with that name already exists here")
+                collection.update(name=name, parent_id=parent_id)
+                self.state["revision"] += 1
+                self._save_locked()
+                return True
             record = self.state["library"].get(record_id)
             # Even an owner must explicitly share an archive before contributing it.
-            if collection is None or record is None or record["visibility"] != "team":
+            if record is None or (record["visibility"] != "team" and record["owner"] not in owned):
                 return False
-            if action == "add" and record_id not in collection["record_ids"]:
+            if collection.get("visibility", "team") == "team" and record["visibility"] != "team":
+                return False
+            if action == "move":
+                for folder in self.state["collections"].values():
+                    if self._folder_visible(folder, owned) and record_id in folder["record_ids"]:
+                        folder["record_ids"].remove(record_id)
+            if action in ("add", "move") and record_id not in collection["record_ids"]:
                 collection["record_ids"].append(record_id)
             elif action == "remove" and record_id in collection["record_ids"]:
                 collection["record_ids"].remove(record_id)
@@ -230,7 +296,7 @@ class SharedContext:
                         key
                         for key, collection in self.state["collections"].items()
                         if record["id"] in collection["record_ids"]
-                        and record["visibility"] == "team"
+                        and self._folder_visible(collection, owned)
                     ]
                 }
                 for record in self.state["library"].values()
@@ -254,11 +320,40 @@ class SharedContext:
                 "collection_ids": [
                     key
                     for key, collection in self.state["collections"].items()
-                    if record_id in collection["record_ids"] and record["visibility"] == "team"
+                    if record_id in collection["record_ids"]
+                    and self._folder_visible(collection, owned)
                 ],
             }
 
     def library_save(self, body, participant, owned=None):
+        if body.get("kind") == "note":
+            content = text_field(body, "content", 20000)
+            if not content:
+                raise ValueError("Write a note before saving")
+            title = text_field(body, "title", 120) or content.splitlines()[0][:120]
+            with self.lock:
+                record = archive(
+                    body | {"title": title},
+                    participant,
+                    self.state["participants"][participant]["name"],
+                    [{"prompt": content, "response": ""}],
+                )
+                record.update(
+                    kind="note",
+                    content=content,
+                    summary=content[:500],
+                    summary_method="User-authored note",
+                    source="User note",
+                    turns=[],
+                )
+                for field in ("project", "category"):
+                    record[field] = self._library_canonical(
+                        field, record[field], owned or [participant]
+                    )
+                self.state["library"][record["id"]] = record
+                self.state["revision"] += 1
+                self._save_locked()
+                return copy.deepcopy(record)
         with self.lock:
             turns = copy.deepcopy(self.state["memory"].get(participant, []))
             transcript = text_field(body, "transcript", 100000)
@@ -333,6 +428,13 @@ class SharedContext:
             if record is None or record["owner"] not in owned:
                 return None
             updates = {}
+            if "content" in body:
+                if record.get("kind") != "note":
+                    raise ValueError("Only standalone notes have editable content")
+                content = text_field(body, "content", 20000)
+                if not content:
+                    raise ValueError("Note content cannot be empty")
+                updates.update(content=content, summary=content[:500])
             for field, maximum in (("title", 120), ("project", 80), ("category", 80)):
                 if field in body:
                     updates[field] = text_field(body, field, maximum)
@@ -342,7 +444,10 @@ class SharedContext:
                         updates[field] = self._library_canonical(field, updates[field], owned)
             if "tags" in body:
                 checked = archive(
-                    {"tags": body["tags"]}, record["owner"], record["author"], record["turns"]
+                    {"tags": body["tags"]},
+                    record["owner"],
+                    record["author"],
+                    record["turns"] or [{"prompt": record.get("content", ""), "response": ""}],
                 )
                 updates["tags"] = checked["tags"]
             if "visibility" in body:
@@ -352,7 +457,10 @@ class SharedContext:
             record.update(updates)
             if record["visibility"] == "private":
                 for collection in self.state["collections"].values():
-                    if record_id in collection["record_ids"]:
+                    if record_id in collection["record_ids"] and (
+                        collection.get("visibility", "team") == "team"
+                        or collection.get("owner") not in owned
+                    ):
                         collection["record_ids"].remove(record_id)
             record["updated_at"] = time.time()
             self.state["revision"] += 1

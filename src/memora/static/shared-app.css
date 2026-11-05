@@ -94,10 +94,59 @@
   font-size: 14px;
 }
 .collection-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: block;
   gap: 12px;
   margin: 16px 0;
+}
+.folder-tree {
+  list-style: none;
+  margin: 8px 0;
+  padding-left: 20px;
+  border-left: 1px solid #dfe5ef;
+}
+.folder-tree li {
+  margin: 8px 0;
+}
+.folder-tree .collection-card {
+  width: 100%;
+}
+.library-heading-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#folder-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+#folder-parent,
+#folder-visibility {
+  padding: 10px;
+  max-width: 100%;
+  border: 1px solid #dfe5ef;
+  border-radius: 8px;
+  font: inherit;
+}
+#standalone-note-dialog {
+  width: min(680px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+#standalone-note-form,
+#standalone-organization {
+  display: grid;
+  gap: 10px;
+}
+#standalone-note-form input,
+#standalone-note-form textarea,
+#library-edit textarea {
+  width: 100%;
+  border: 1px solid #d5d8d1;
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
 }
 .collection-card {
   display: flex;

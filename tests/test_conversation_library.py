@@ -6,6 +6,113 @@ from memora.api import create_app
 from memora.shared_context import SharedContext
 
 
+def test_standalone_notes_are_private_editable_searchable_and_never_summarized(
+    service, monkeypatch
+):
+    monkeypatch.setenv("LLM_MODEL", "")
+    app = create_app(service)
+    alice, bob = TestClient(app), TestClient(app)
+    root = "/shared-context/api/library"
+    alice_id = alice.post("/shared-context/api/join", json={"name": "Alice"}).json()["user"]
+    bob.post("/shared-context/api/join", json={"name": "Bob"})
+
+    def forbidden(*_):
+        raise AssertionError("Standalone notes must not call the model")
+
+    monkeypatch.setattr(app.state.shared_context, "_llm", forbidden)
+    app.state.shared_context.model = "enabled-for-test"
+    saved = alice.post(
+        root,
+        json={
+            "kind": "note",
+            "title": "My plan",
+            "content": "Private sentinel <script>example</script>",
+        },
+    )
+    assert saved.status_code == 201
+    record = saved.json()["record"]
+    path = f"{root}/{record['id']}"
+    assert record["kind"] == "note" and record["turns"] == []
+    assert record["visibility"] == "private" and record["source"] == "User note"
+    assert bob.get(root, params={"query": "sentinel"}).json()["records"] == []
+    assert bob.post(path, json={"content": "spoof"}).status_code == 404
+    assert alice.post(path, json={"content": "Updated note", "tags": ["plan"]}).status_code == 200
+    assert alice.get(path).json()["record"]["summary"] == "Updated note"
+    assert alice.post(path, json={"content": " "}).status_code == 422
+    assert alice.post(root, json={"kind": "note", "content": " "}).status_code == 422
+    assert alice.post(root, json={"kind": "note", "content": "a" * 20001}).status_code == 422
+    alice.post(path, json={"visibility": "team"})
+    assert bob.get(path).json()["record"]["content"] == "Updated note"
+    restored = SharedContext(app.state.shared_context.path)
+    assert restored.library_read(record["id"], [alice_id])["content"] == "Updated note"
+
+
+def test_nested_folders_rename_move_privacy_and_cycle_prevention(service, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "")
+    app = create_app(service)
+    alice, bob = TestClient(app), TestClient(app)
+    root = "/shared-context/api/library"
+    alice_id = alice.post("/shared-context/api/join", json={"name": "Alice"}).json()["user"]
+    bob.post("/shared-context/api/join", json={"name": "Bob"})
+
+    def folder(name, parent="", visibility="private"):
+        response = alice.post(
+            f"{root}/collections",
+            json={"name": name, "parent_id": parent, "visibility": visibility},
+        )
+        assert response.status_code == 201
+        return response.json()["collection_id"]
+
+    project = folder("Secret project")
+    child = folder("Research", project)
+    grandchild = folder("Evidence", child)
+    team = folder("Team project", visibility="team")
+    assert [item["name"] for item in bob.get(root).json()["collections"]] == ["Team project"]
+    assert (
+        alice.post(
+            f"{root}/collections", json={"name": "Research", "parent_id": project}
+        ).status_code
+        == 422
+    )
+    sibling = folder("Research")  # Duplicate names are valid in different parents.
+    path = f"{root}/collections/{child}"
+    assert bob.post(path, json={"action": "rename", "name": "Spoof"}).status_code == 404
+    assert (
+        bob.post(f"{root}/collections", json={"name": "Spoof", "parent_id": project}).status_code
+        == 422
+    )
+    assert alice.post(path, json={"action": "rename", "name": "Investigations"}).status_code == 200
+    assert (
+        alice.post(
+            f"{root}/collections/{project}", json={"action": "reparent", "parent_id": grandchild}
+        ).status_code
+        == 422
+    )
+    assert alice.post(path, json={"action": "reparent", "parent_id": team}).status_code == 422
+    note = alice.post(
+        root, json={"kind": "note", "title": "Evidence", "content": "Private folder content"}
+    ).json()["record"]
+    body = {"action": "add", "record_id": note["id"]}
+    assert alice.post(path, json=body).status_code == 200
+    assert alice.post(f"{root}/collections/{team}", json=body).status_code == 404
+    assert alice.post(f"{root}/{note['id']}", json={"title": "Changed title"}).status_code == 200
+    assert child in alice.get(f"{root}/{note['id']}").json()["record"]["collection_ids"]
+    assert (
+        alice.post(f"{root}/collections/{sibling}", json=body | {"action": "move"}).status_code
+        == 200
+    )
+    assert alice.get(f"{root}/{note['id']}").json()["record"]["collection_ids"] == [sibling]
+    alice.post(f"{root}/{note['id']}", json={"visibility": "team"})
+    assert bob.get(f"{root}/{note['id']}").json()["record"]["collection_ids"] == []
+    assert "Secret project" not in json.dumps(bob.get(root).json())
+    assert alice.post(path, json={"action": "reparent", "parent_id": sibling}).status_code == 200
+    restored = SharedContext(app.state.shared_context.path)
+    folders = {item["id"]: item for item in restored.library_collections([alice_id])}
+    assert folders[child]["parent_id"] == sibling
+    assert folders[child]["name"] == "Investigations"
+    assert folders[grandchild]["parent_id"] == child
+
+
 def test_user_notes_attribution_editing_search_privacy_and_persistence(service, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "")
     app = create_app(service)
