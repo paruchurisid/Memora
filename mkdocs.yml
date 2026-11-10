@@ -72,6 +72,7 @@ nav:
       - Testing and releases: development.md
       - Maintaining these docs: contributing.md
       - Deploy the docs separately: deployment.md
+      - Deploy the application to Vercel: vercel.md
 exclude_docs: |
   hooks.py
   backlog.json

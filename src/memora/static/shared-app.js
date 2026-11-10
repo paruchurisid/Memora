@@ -119,7 +119,7 @@ function render() {
     ? "Saving your sharing setting before you can send…"
     : pending.has(id)
       ? `This reply is ${pending.get(id).sharing ? "shared" : "private"}. You can change sharing when it finishes.`
-      : `${shareOn ? "On — new messages contribute notes to the team graph." : "Off — new messages stay private."} Previously shared notes remain in the graph.`;
+      : `${shareOn ? "On — new messages contribute notes to the team graph. KTP conversations also create wiki drafts for review." : "Off — new messages stay private."} Previously shared notes remain in the graph.`;
   $("#message-input").disabled = !id;
   $("#send").disabled = !id || pending.has(id) || savingShare;
   $("#hard-reset").disabled = pending.size > 0 || shareChanges.size > 0;

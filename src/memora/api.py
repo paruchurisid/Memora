@@ -1,5 +1,8 @@
+import asyncio
 import json
-from contextlib import asynccontextmanager
+import logging
+import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
@@ -14,6 +17,7 @@ from . import __version__
 from .auth import MemoryError
 from .benchmarks import Benchmarks
 from .console import ConsoleBridge, ToolCall
+from .ktp_wiki import KtpWiki
 from .models import (
     AccessInput,
     AgentCreate,
@@ -42,13 +46,31 @@ from .shared_context import SharedContext
 from .storage import StorageError
 
 
-def create_app(service, public_url="http://127.0.0.1:8000"):
+def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wiki=None):
     remote, mcp_app = remote_app(service, public_url)
 
     @asynccontextmanager
     async def lifespan(app):
+        async def refresh_wiki():
+            interval = max(30, float(os.getenv("KTP_WIKI_SYNC_SECONDS", "300")))
+            while True:
+                try:
+                    await asyncio.to_thread(ktp_wiki.sync)
+                except MemoryError as exc:
+                    logging.getLogger(__name__).warning("KTP wiki sync: %s", exc)
+                await asyncio.sleep(interval)
+
         async with remote.session_manager.run():
-            yield
+            task = None
+            if os.getenv("KTP_WIKI_SYNC_SECONDS", "300") != "0":
+                task = asyncio.create_task(refresh_wiki())
+            try:
+                yield
+            finally:
+                if task:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
 
     app = FastAPI(
         title="Memora",
@@ -61,8 +83,19 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
     bearer = HTTPBearer(auto_error=False)
     console = ConsoleBridge(service)
     benchmarks = Benchmarks(service)
-    shared_context = SharedContext(service.storage.directory / "shared_context.json")
+    shared_context = (
+        context
+        if context is not None
+        else SharedContext(service.storage.directory / "shared_context.json")
+    )
     app.state.shared_context = shared_context
+    ktp_wiki = (
+        wiki
+        if wiki is not None
+        else KtpWiki(service.storage.directory / "ktp_wiki", shared_context)
+    )
+    app.state.ktp_wiki = ktp_wiki
+    shared_context.on_shared_turn = ktp_wiki.capture
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -77,6 +110,15 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'self'"
         )
+        if request.url.path == "/ktp/assistant":
+            # This read-only assistant may be embedded only by the KTP wiki.
+            del response.headers["X-Frame-Options"]
+            response.headers["Content-Security-Policy"] = response.headers[
+                "Content-Security-Policy"
+            ].replace(
+                "frame-ancestors 'none'",
+                "frame-ancestors 'self' https://ktp-internal-docs.vercel.app",
+            )
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -282,6 +324,73 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             raise MemoryError(str(exc), 409) from exc
         response.delete_cookie("memora_participant")
         return workspace_result(None)
+
+    def wiki_reviewer(user=Depends(identity)):
+        service.identities.require_admin(user)
+        return user
+
+    @app.get("/ktp")
+    @app.get("/ktp/assistant")
+    def ktp_page():
+        return FileResponse(static / "ktp.html")
+
+    @app.get("/ktp/api/state")
+    def ktp_state(
+        user=Depends(shared_context_identity),
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)] = None,
+    ):
+        reviewer = False
+        if credentials:
+            reviewer = service.identities.is_admin(
+                service.identities.authenticate(credentials.credentials)
+            )
+        if user:
+            ktp_wiki.capture()
+        return {
+            **ktp_wiki.snapshot(include_suggestions=user is not None),
+            "joined": user is not None,
+            "can_review": reviewer,
+        }
+
+    @app.post("/ktp/api/sync")
+    def ktp_sync(user=Depends(wiki_reviewer)):
+        ktp_wiki.sync()
+        ktp_wiki.capture()
+        return ktp_wiki.snapshot(include_suggestions=True)
+
+    @app.post("/ktp/api/suggestions/{suggestion_id}/review")
+    def ktp_review(suggestion_id: str, body: dict, user=Depends(wiki_reviewer)):
+        if not isinstance(body.get("version"), int) or isinstance(body.get("version"), bool):
+            raise MemoryError("A suggestion version is required", 422)
+        return ktp_wiki.review(
+            suggestion_id,
+            body.get("action"),
+            user.id,
+            body["version"],
+            body.get("content"),
+            body.get("target"),
+        )
+
+    @app.post("/ktp/api/suggestions/{suggestion_id}/stage")
+    def ktp_stage(suggestion_id: str, body: dict, user=Depends(wiki_reviewer)):
+        if not isinstance(body.get("version"), int) or isinstance(body.get("version"), bool):
+            raise MemoryError("A suggestion version is required", 422)
+        return ktp_wiki.stage(suggestion_id, user.id, body["version"])
+
+    @app.get("/ktp/api/suggestions/{suggestion_id}/export")
+    def ktp_export(suggestion_id: str, user=Depends(wiki_reviewer)):
+        return Response(
+            ktp_wiki.export(suggestion_id),
+            media_type="text/markdown",
+            headers={"Content-Disposition": 'attachment; filename="ktp-wiki-update.md"'},
+        )
+
+    @app.post("/ktp/api/ask")
+    def ktp_ask(body: dict):
+        question = body.get("question")
+        if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
+            raise MemoryError("Enter a question between 1 and 2000 characters", 422)
+        return ktp_wiki.answer(question.strip())
 
     @app.get("/console/identity")
     def console_identity(user=Depends(identity)):

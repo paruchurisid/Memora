@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>KTP Knowledge — Memora</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/ktp.css" />
+    <script type="module" src="/assets/ktp.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="wordmark" href="/">memora <span>/</span> <b>KTP</b></a>
+      <nav>
+        <a href="/">Conversations</a
+        ><a
+          href="https://ktp-internal-docs.vercel.app/index.html"
+          target="_blank"
+          rel="noopener"
+          >Open wiki ↗</a
+        >
+      </nav>
+      <button id="reviewer-open" class="button subtle">Reviewer access</button>
+    </header>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <main class="layout">
+      <section class="knowledge">
+        <div class="intro">
+          <span class="eyebrow">KAPPA THETA PI · SHARED KNOWLEDGE</span>
+          <h1>Good conversations.<br />Lasting knowledge.</h1>
+          <p>
+            Turn what your chapter learns into a playbook for everyone who comes
+            next.
+          </p>
+        </div>
+        <div class="pipeline">
+          <span><i>1</i> Share a KTP conversation</span><span>→</span
+          ><span><i>2</i> Review the suggestion</span><span>→</span
+          ><span><i>3</i> Publish to the wiki</span>
+        </div>
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">THE REVIEW DESK</span>
+            <h2>Suggested wiki edits <span id="pending-count">0</span></h2>
+          </div>
+          <button id="sync" class="button subtle" disabled>
+            Sync published wiki
+          </button>
+        </div>
+        <p class="muted" id="sync-status">Loading wiki status…</p>
+        <div id="join-box" class="join-box" hidden>
+          <p>
+            Join the workspace to see shared suggestions. New chats start with
+            sharing off.
+          </p>
+          <form id="join-form">
+            <label for="join-name">Your name</label
+            ><input
+              id="join-name"
+              maxlength="40"
+              required
+              placeholder="Your name"
+            /><button class="button primary">Join workspace</button>
+          </form>
+        </div>
+        <div class="filters" role="group" aria-label="Suggestion status">
+          <button data-filter="pending" aria-pressed="true">Needs review</button
+          ><button data-filter="approved" aria-pressed="false">Approved</button
+          ><button data-filter="staged" aria-pressed="false">Staged</button
+          ><button data-filter="published" aria-pressed="false">
+            Published</button
+          ><button data-filter="rejected" aria-pressed="false">Rejected</button>
+        </div>
+        <div id="suggestions" aria-live="polite"></div>
+        <div class="publication-note">
+          <b>A suggestion is the beginning, not a policy.</b>
+          <p>
+            Shared user messages become editable drafts with source context. A
+            reviewer checks the facts and destination. Only content confirmed on
+            the published wiki enters the assistant’s knowledge.
+          </p>
+        </div>
+      </section>
+      <aside class="assistant" aria-label="KTP wiki assistant">
+        <div class="assistant-heading">
+          <span class="bot-mark">✳</span>
+          <div>
+            <h2>Ask the playbook</h2>
+            <p>Answers grounded in the KTP wiki</p>
+          </div>
+          <span class="live-dot"></span>
+        </div>
+        <div class="corpus-status" id="corpus-status">
+          Waiting for wiki sync
+        </div>
+        <div
+          id="assistant-messages"
+          class="assistant-messages"
+          role="log"
+          aria-live="polite"
+        >
+          <div class="welcome">
+            <span class="eyebrow">YOUR CHAPTER’S COLLECTIVE MEMORY</span>
+            <h3>A little guidance,<br />whenever you need it.</h3>
+            <p>
+              Ask about chapter operations, leadership transitions, or what
+              other chapters have learned.
+            </p>
+            <div class="starters">
+              <button data-question="How do we start a KTP chapter?">
+                How do we start a chapter? ↗</button
+              ><button
+                data-question="What is required for semesterly chapter compliance?"
+              >
+                What goes into a compliance review? ↗</button
+              ><button
+                data-question="How should we document our chapter’s year?"
+              >
+                How do we archive our chapter’s year? ↗
+              </button>
+            </div>
+          </div>
+        </div>
+        <form id="ask-form" class="ask-form">
+          <label class="sr-only" for="question">Ask the KTP wiki</label
+          ><textarea
+            id="question"
+            rows="2"
+            maxlength="2000"
+            placeholder="Ask the KTP wiki…"
+            required
+          ></textarea
+          ><button
+            id="ask-submit"
+            class="button primary"
+            aria-label="Send question"
+          >
+            ↑</button
+          ><small>Published wiki only · Sources included</small>
+        </form>
+      </aside>
+    </main>
+    <dialog id="reviewer-dialog">
+      <form id="reviewer-form">
+        <span class="eyebrow">REVIEWER ACCESS</span>
+        <h2>Connect your reviewer account</h2>
+        <p>
+          Use a workspace administrator token from your Memora configuration. It
+          stays in this page’s memory.
+        </p>
+        <label for="reviewer-token">Administrator token</label
+        ><input
+          type="password"
+          id="reviewer-token"
+          autocomplete="off"
+          required
+        />
+        <p id="reviewer-error" role="alert"></p>
+        <div class="actions">
+          <button id="reviewer-cancel" class="button subtle" type="button">
+            Cancel</button
+          ><button class="button primary">Connect</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

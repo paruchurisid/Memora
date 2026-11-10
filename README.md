@@ -4,6 +4,14 @@ Memora is a local-first team workspace with independent AI chats and one live sh
 
 Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
 
+## Automatic Vercel deployments
+
+The application deploys through GitHub Actions after all checks pass: `main`
+goes to production and other branch pushes create previews. Configure the three
+Vercel GitHub secrets and the application's runtime environment once using the
+[Vercel deployment guide](docs/vercel.md). The Vercel runtime stores chats,
+identities, wiki state, and memories in PostgreSQL so they survive redeployments.
+
 ## Internal documentation platform
 
 The engineering handbook is a separate, searchable site with architecture, operations, generated HTTP/MCP/schema references, a source map, changelog, and a prioritized **20-item backlog** (6 P0, 8 P1, 6 P2).
@@ -45,6 +53,12 @@ uv run memora serve --host 0.0.0.0 --public-url http://YOUR-LAN-IP:8000
 ```
 
 Use **Invite team** to copy that URL. Every teammate opens it in their own browser and chooses a name. Eight browsers create eight independent participants feeding the same graph; they do not need eight servers. Separate tabs in one browser share its identity and owned chat tabs. Shared notes enter everyone's assistant context; private history is excluded. This is a single-server local demo, without separate team rooms or account sign-in. Older two-chat data is preserved during the schema migration.
+
+## KTP wiki workspace
+
+Open [http://127.0.0.1:8000/ktp](http://127.0.0.1:8000/ktp) for KTP conversation suggestions, administrator review, approved Markdown export, and a wiki assistant with source links. Shared KTP user messages become drafts; private messages and unreviewed drafts never enter wiki retrieval. Run `uv run memora ktp-sync` once to import the published wiki and prepare the local embedding model. The server refreshes published content every five minutes.
+
+Approval and publication are separate. The assistant only learns changes confirmed in the deployed wiki. Live wiki source and sidebar installation are deferred; the export flow works independently. See [the KTP workflow guide](docs/ktp-wiki.md) for setup, review access, model configuration, and optional source/widget integration.
 
 ## Developer interfaces
 

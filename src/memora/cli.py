@@ -18,7 +18,16 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init", help="Create a local identity configuration with random tokens")
     init.add_argument("--config", default="memora.local.json")
-    for name in ("serve", "mcp", "stats", "backup", "restore", "migrate", "prepare-search"):
+    for name in (
+        "serve",
+        "mcp",
+        "stats",
+        "backup",
+        "restore",
+        "migrate",
+        "prepare-search",
+        "ktp-sync",
+    ):
         command = sub.add_parser(name)
         command.add_argument("--config", default=os.getenv("MEMORA_CONFIG", "memora.local.json"))
         command.add_argument("--data-dir", default=os.getenv("MEMORA_DATA_DIR", "data"))
@@ -113,6 +122,21 @@ def main():
             return
         identities = IdentityRegistry.from_file(args.config)
         service = MemoryService(storage, identities)
+        if args.command == "ktp-sync":
+            from .ktp_wiki import KtpWiki
+            from .shared_context import SharedContext
+
+            wiki = KtpWiki(
+                storage.directory / "ktp_wiki",
+                SharedContext(storage.directory / "shared_context.json"),
+            )
+            state = wiki.sync()
+            wiki.capture()
+            wiki.search.scores("KTP", ["Kappa Theta Pi chapter playbook"])
+            print(
+                f"KTP wiki synced: {state['page_count']} pages, {state['section_count']} sections; semantic model ready"
+            )
+            return
         if args.command == "prepare-search":
             service.search.scores("memory", ["A shared memory"])
             print(f"Local semantic model ready: {service.search.model_name}")

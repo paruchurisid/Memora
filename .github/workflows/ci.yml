@@ -1,6 +1,12 @@
 name: Memora checks
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   postgres:
@@ -24,11 +30,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --frozen --extra dev
-      - run: uv run pytest -q tests/test_postgres.py
+      - run: uv run pytest -q tests/test_postgres.py tests/test_cloud_state.py
   frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -52,3 +62,62 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
       - run: uv run memora evaluate
+  deploy:
+    name: Deploy application to Vercel
+    needs: [postgres, frontend, test]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: vercel-${{ github.ref }}
+      cancel-in-progress: false
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate deployment credentials
+        shell: bash
+        run: |
+          for key in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Configure $key in GitHub Actions secrets (see docs/vercel.md)."
+              exit 1
+            fi
+          done
+      - name: Install Vercel CLI
+        run: npm install --global vercel@65.14.0
+      - name: Deploy tested commit
+        id: deploy
+        shell: bash
+        run: |
+          latest=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is already on this branch; skipping outdated deployment."
+            exit 0
+          fi
+          flags=(--yes --archive=tgz --token="$VERCEL_TOKEN")
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            flags+=(--prod)
+          fi
+          url=$(vercel deploy "${flags[@]}")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Memora deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check deployed application
+        if: steps.deploy.outputs.url != ''
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            --retry-delay 5 --max-time 45 \
+            --header "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" \
+            "$DEPLOYMENT_URL/health"

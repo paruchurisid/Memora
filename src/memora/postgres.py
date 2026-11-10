@@ -127,7 +127,9 @@ def import_backup(storage, path):
     state = backup["state"]
     JsonStorage._validate(storage, state)
     with storage.transaction() as destination:
-        if any(destination[name] for name in storage.files):
+        if any(destination[name] for name in storage.files if name != "graph") or any(
+            destination["graph"].values()
+        ):
             raise StorageError("Restore requires an empty destination")
         destination.update(copy.deepcopy(state))
     return len(state["events"])

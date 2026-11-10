@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+slack = ["slack-sdk>=3.36,<4"]
 dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
 docs = [
     "bcrypt>=4,<6",

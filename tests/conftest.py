@@ -40,3 +40,8 @@ def service(tmp_path, identities):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.fixture(autouse=True)
+def disable_background_wiki_network(monkeypatch):
+    monkeypatch.setenv("KTP_WIKI_SYNC_SECONDS", "0")

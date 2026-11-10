@@ -17,6 +17,8 @@ import urllib.request
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .auth import MemoryError
+
 
 class SharedContext:
     def __init__(self, path=None):
@@ -400,7 +402,19 @@ class SharedContext:
                 turn["visibility"] = "shared"
             self.state["revision"] += 1
             self._save_locked()
-        yield {"type": "done", "state": self.snapshot(user_id), "reply": answer}
+        wiki_warning = None
+        if share_on and (capture := getattr(self, "on_shared_turn", None)):
+            try:
+                capture()
+            except (MemoryError, OSError, TimeoutError, RuntimeError):
+                # The shared turn is durable; wiki queue reads reconcile it on retry.
+                wiki_warning = "Wiki suggestion capture will retry when the review desk refreshes."
+        yield {
+            "type": "done",
+            "state": self.snapshot(user_id),
+            "reply": answer,
+            "wiki_warning": wiki_warning,
+        }
 
     def _ensure_user(self, user_id):
         with self.lock:

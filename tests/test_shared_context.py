@@ -98,7 +98,10 @@ def test_local_hard_reset_clears_all_chats_notes_and_sessions(team_app, service)
     with TestClient(team_app, client=("127.0.0.1", 50000)) as browser:
         first = browser.post("/shared-context/api/join", json={"name": "Alex"}).json()["user"]
         browser.post("/shared-context/api/toggle", json={"share": True})
-        assert browser.post("/shared-context/api/chat", json={"prompt": "Demo note"}).status_code == 200
+        assert (
+            browser.post("/shared-context/api/chat", json={"prompt": "Demo note"}).status_code
+            == 200
+        )
         browser.post("/shared-context/api/join", json={"name": "Jordan"})
         old_cookie = browser.cookies.get("memora_participant")
         assert len(browser.get("/shared-context/api/state").json()["state"]["participants"]) == 2
@@ -242,15 +245,11 @@ def test_share_switch_only_publishes_opted_in_turns_and_excludes_private_context
         }
         graph = snapshot["graph"]
         assert private_ids == {
-            node["id"]
-            for node in graph["nodes"]
-            if node.get("visibility") == "private"
+            node["id"] for node in graph["nodes"] if node.get("visibility") == "private"
         }
         for private_id in private_ids:
             touching = [
-                edge
-                for edge in graph["edges"]
-                if private_id in (edge["source"], edge["target"])
+                edge for edge in graph["edges"] if private_id in (edge["source"], edge["target"])
             ]
             assert len(touching) == 1
             assert touching[0]["type"] == "private"

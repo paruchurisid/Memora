@@ -12,6 +12,7 @@ No third-party packages. Run:  python3 server.py   then open http://localhost:80
 Without LLM_API_KEY the server runs in mock mode (no model calls), so you can
 try the switch and the data flow before wiring up a real endpoint.
 """
+
 import copy
 import json
 import os
@@ -34,11 +35,13 @@ PORT = int(os.environ.get("PORT", "8000"))
 LIVE = bool(API_KEY)
 
 if LIVE and not MODEL:
-    sys.exit("LLM_API_KEY is set but LLM_MODEL is not. Set LLM_MODEL to a chat model your provider offers.")
+    sys.exit(
+        "LLM_API_KEY is set but LLM_MODEL is not. Set LLM_MODEL to a chat model your provider offers."
+    )
 
 USERS = ("user1", "user2")
 LABELS = {"user1": "User 1", "user2": "User 2"}
-HISTORY_TURNS = 6            # how many of a user's own past turns go back into the prompt
+HISTORY_TURNS = 6  # how many of a user's own past turns go back into the prompt
 SHARED_ENTRIES_IN_PROMPT = 20
 MAX_PROMPT_CHARS = 4000
 EVENT_LOG = HERE / "events.jsonl"
@@ -49,9 +52,9 @@ lock = threading.Lock()
 
 def fresh_state():
     return {
-        "share": {u: False for u in USERS},   # the on/off switch, default OFF
-        "memory": {u: [] for u in USERS},     # private, per user
-        "shared": [],                         # append-only, visible to everyone
+        "share": {u: False for u in USERS},  # the on/off switch, default OFF
+        "memory": {u: [] for u in USERS},  # private, per user
+        "shared": [],  # append-only, visible to everyone
         "next_turn": 1,
         "next_entry": 1,
     }
@@ -71,9 +74,8 @@ def snapshot():
 
 def log_event(kind, **fields):
     """One JSON line per event, handy for measuring leakage/recall later."""
-    with lock:
-        with EVENT_LOG.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"ts": time.time(), "event": kind, **fields}) + "\n")
+    with lock, EVENT_LOG.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": time.time(), "event": kind, **fields}) + "\n")
 
 
 # --- LLM ----------------------------------------------------------------------
@@ -88,13 +90,15 @@ def llm(messages, model):
         with urllib.request.urlopen(req, timeout=90) as resp:
             data = json.load(resp)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"LLM endpoint returned {e.code}: {e.read().decode(errors='replace')[:300]}")
+        raise RuntimeError(
+            f"LLM endpoint returned {e.code}: {e.read().decode(errors='replace')[:300]}"
+        ) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(f"Could not reach the LLM endpoint: {e.reason}")
+        raise RuntimeError(f"Could not reach the LLM endpoint: {e.reason}") from e
     try:
         return (data["choices"][0]["message"]["content"] or "").strip()
-    except (KeyError, IndexError, TypeError):
-        raise RuntimeError(f"Unexpected response from LLM endpoint: {str(data)[:300]}")
+    except (KeyError, IndexError, TypeError) as e:
+        raise RuntimeError(f"Unexpected response from LLM endpoint: {str(data)[:300]}") from e
 
 
 def format_shared(entries):
@@ -157,7 +161,9 @@ def do_chat(user, prompt):
         try:
             summary = run_summarizer(user, prompt, reply)
         except RuntimeError as e:
-            warning = f"Your reply was saved privately, but the summary for shared context failed: {e}"
+            warning = (
+                f"Your reply was saved privately, but the summary for shared context failed: {e}"
+            )
 
     with lock:
         turn = {
@@ -184,9 +190,15 @@ def do_chat(user, prompt):
             turn["visibility"] = "skipped"  # switch was on, summarizer found nothing to share
         state["memory"][user].append(turn)
 
-    log_event("chat", user=user, turn=turn["id"], share_on=share_on, visibility=turn["visibility"],
-              shared_entry=entry["id"] if entry else None,
-              shared_entries_visible=[e["id"] for e in shared_entries])
+    log_event(
+        "chat",
+        user=user,
+        turn=turn["id"],
+        share_on=share_on,
+        visibility=turn["visibility"],
+        shared_entry=entry["id"] if entry else None,
+        shared_entries_visible=[e["id"] for e in shared_entries],
+    )
     return warning
 
 
@@ -223,7 +235,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/toggle":
             user, share = body.get("user"), body.get("share")
             if user not in USERS or not isinstance(share, bool):
-                return self._send(400, {"error": "Expected {user: 'user1'|'user2', share: true|false}"})
+                return self._send(
+                    400, {"error": "Expected {user: 'user1'|'user2', share: true|false}"}
+                )
             with lock:
                 state["share"][user] = share
             log_event("toggle", user=user, share=share)
@@ -231,11 +245,15 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/api/chat":
             user = body.get("user")
-            prompt = (body.get("prompt") or "").strip() if isinstance(body.get("prompt"), str) else ""
+            prompt = (
+                (body.get("prompt") or "").strip() if isinstance(body.get("prompt"), str) else ""
+            )
             if user not in USERS or not prompt:
                 return self._send(400, {"error": "Expected a user and a non-empty prompt"})
             if len(prompt) > MAX_PROMPT_CHARS:
-                return self._send(400, {"error": f"Prompt is too long (max {MAX_PROMPT_CHARS} characters)"})
+                return self._send(
+                    400, {"error": f"Prompt is too long (max {MAX_PROMPT_CHARS} characters)"}
+                )
             try:
                 warning = do_chat(user, prompt)
             except RuntimeError as e:
