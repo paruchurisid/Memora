@@ -1,27 +1,27 @@
 # Graph Report - Memora  (2026-11-10)
 
 ## Corpus Check
-- 114 files · ~72,694 words
+- 117 files · ~74,299 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: (none) 5, .css 4, .jsonl 2)
 
 ## Summary
-- 1204 nodes · 2457 edges · 82 communities (64 shown, 18 thin omitted)
-- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 222 edges (avg confidence: 0.9)
+- 1231 nodes · 2548 edges · 90 communities (72 shown, 18 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 262 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c5682b8b`
+- Built from commit: `a9b2570b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - MemoryError
-- Lakebase Postgres
+- Semantic Vector Search
 - StoreInput
 - create_app
 - SharedContext
-- Handler
+- scripts/shared-context-prototype/server.py
 - os
 - Memora buildout plan
 - Neon
@@ -29,16 +29,15 @@
 - app.js
 - create_mcp
 - KtpWiki
-- scripts/shared-context-prototype/server.py
+- shared-context-prototype/server.py
 - remote.py
 - test_ktp_wiki.py
 - cli.py
 - shared-app.js
-- model_validator
 - frontend.test.cjs
-- test_agent_management_persists_and_revokes_existing_identity
+- KtpWiki
 - shared_workspace.test.cjs
-- json
+- auth.py
 - ktp_workspace.test.cjs
 - package.json
 - Neon storage
@@ -61,12 +60,12 @@
 - Start the shared workspace
 - Memory, conflicts, and time
 - Testing and releases
-- generate_docs.py
+- slack_bot.py
 - deploy
 - Retrieval and evaluation
 - pull_request_template.md
 - steps
-- pytest
+- test_console.py
 - jobs
 - lifespan
 - HTTP example (PowerShell)
@@ -76,10 +75,9 @@
 - vercel.json
 - memora-mcp
 - ci.yml
-- Handler
-- create_server
+- json
+- SemanticSearch
 - Operations runbook
-- cloud_state.py
 - mkdocs.yml
 - steps
 - links
@@ -90,6 +88,15 @@
 - Understand the code
 - Start here
 - markdown_extensions
+- pytest
+- package_docs.py
+- Links
+- hybrid-search.md
+- Full-Text Search with BM25 Ranking
+- Setup Flow
+- test_docs.py
+- Troubleshooting and Neon-Specific Performance
+- test_buildout.py
 
 ## God Nodes (most connected - your core abstractions)
 1. `create_app()` - 89 edges
@@ -104,49 +111,49 @@
 10. `StrictModel` - 26 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Choose CLI or MCP` --references--> `check()`  [INFERRED]
-  .agents/skills/neon-postgres/SKILL.md → scripts/check_docs.py
 - `Performance Workflow` --references--> `inspect()`  [INFERRED]
   .agents/skills/neon-postgres/SKILL.md → scripts/connect_neon.py
-- `HTTP example (PowerShell)` --references--> `perspective()`  [INFERRED]
-  README.md → src/memora/api.py
-- `HTTP example (PowerShell)` --references--> `sources()`  [INFERRED]
-  README.md → src/memora/api.py
+- `Choose CLI or MCP` --references--> `check()`  [INFERRED]
+  .agents/skills/neon-postgres/SKILL.md → scripts/check_docs.py
+- `Provision services with neon config` --references--> `preview()`  [INFERRED]
+  .agents/skills/neon/SKILL.md → src/memora/static/shared-app.js
 - `Perspectives and time` --references--> `memory()`  [INFERRED]
   README.md → tests/frontend.test.cjs
+- `HTTP example (PowerShell)` --references--> `perspective()`  [INFERRED]
+  README.md → src/memora/api.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (82 total, 18 thin omitted)
+## Communities (90 total, 18 thin omitted)
 
 ### Community 0 - "MemoryError"
 Cohesion: 0.08
-Nodes (17): IdentityRegistry, MemoryError, User, utcnow(), SemanticSearch, MemoryService, mutate(), mutate() (+9 more)
+Nodes (15): IdentityRegistry, User, utcnow(), MemoryService, mutate(), mutate(), mutate(), read() (+7 more)
 
-### Community 1 - "Lakebase Postgres"
-Cohesion: 0.10
-Nodes (18): Full-Text Search with BM25 Ranking, Prepare and Index Text, Query and Interpret Scores, Set Parameters at Build Time or Per Query, Set the Candidate Limit, Use Prefilter Selectively, Adapt the Hybrid Search, Hybrid Search (+10 more)
+### Community 1 - "Semantic Vector Search"
+Cohesion: 0.22
+Nodes (9): Build the Index, Contents, Create the Extension, Prepare Embeddings, Query, Semantic Vector Search, Tune Search, Tune the Index (+1 more)
 
 ### Community 2 - "StoreInput"
-Cohesion: 0.07
-Nodes (37): Benchmarks, evaluate(), score(), AccessRules, PerspectiveInput, StoreInput, shared(), test_activity_shared_results_are_redacted_after_access_revocation() (+29 more)
+Cohesion: 0.15
+Nodes (25): MemoryError, AccessRules, PerspectiveInput, StoreInput, test_expiry_supersession_and_historical_acl(), test_sources_and_evidence_do_not_leak_linked_private_memories(), test_postgres_concurrency_and_idempotency(), shared() (+17 more)
 
 ### Community 3 - "create_app"
 Cohesion: 0.04
-Nodes (8): create_app(), identity(), ktp_ask(), ktp_review(), ktp_stage(), memory_graph_propose(), memory_propose(), shared_context_member()
+Nodes (9): create_app(), identity(), ktp_ask(), ktp_review(), ktp_stage(), memory_graph_propose(), memory_propose(), shared_context_member() (+1 more)
 
 ### Community 4 - "SharedContext"
-Cohesion: 0.12
-Nodes (4): SharedContext, test_capture_only_shared_ktp_user_material_and_survives_restart(), test_share_switch_only_publishes_opted_in_turns_and_excludes_private_context(), test_sharing_setting_is_captured_when_reply_starts()
+Cohesion: 0.09
+Nodes (9): SharedContext, test_capture_only_shared_ktp_user_material_and_survives_restart(), test_added_chats_and_sessions_survive_restart(), test_eight_browsers_share_one_graph_with_isolated_private_chats(), test_legacy_data_migrates_without_exposing_private_history(), test_same_chat_cannot_overlap_replies(), test_share_switch_only_publishes_opted_in_turns_and_excludes_private_context(), test_sharing_setting_is_captured_when_reply_starts() (+1 more)
 
-### Community 5 - "Handler"
-Cohesion: 0.31
-Nodes (3): fresh_state(), Handler, snapshot()
+### Community 5 - "scripts/shared-context-prototype/server.py"
+Cohesion: 0.08
+Nodes (14): create_server(), authenticated(), end_headers(), __init__(), send_head(), do_chat(), format_shared(), fresh_state() (+6 more)
 
 ### Community 6 - "os"
-Cohesion: 0.12
-Nodes (6): data(), demo(), data(), demo(), structured(), test_two_real_mcp_agents_share_persisted_memory()
+Cohesion: 0.09
+Nodes (11): data(), demo(), data(), demo(), backlog(), fence(), generate(), write() (+3 more)
 
 ### Community 7 - "Memora buildout plan"
 Cohesion: 0.05
@@ -157,8 +164,8 @@ Cohesion: 0.06
 Nodes (30): Architecture: How to Use Neon, Backend Primitives, Branch configuration, Branch-First Dev Flow, Choosing the Right Skill, Fetching Docs as Markdown, Finding the Right Page, Function env and `neon deploy` (+22 more)
 
 ### Community 9 - "api.py"
-Cohesion: 0.17
-Nodes (20): AccessInput, AgentCreate, AgentUpdate, ArchiveInput, BranchCreateInput, ClaimOperation, CommitGraphInput, LifecycleInput (+12 more)
+Cohesion: 0.14
+Nodes (23): ToolCall, AccessInput, AgentCreate, AgentUpdate, ArchiveInput, BranchCreateInput, ClaimOperation, CommitGraphInput (+15 more)
 
 ### Community 10 - "app.js"
 Cohesion: 0.10
@@ -169,24 +176,24 @@ Cohesion: 0.15
 Nodes (24): create_mcp(), activity(), actor(), add_perspective(), add_sources(), archive(), conflicts(), history() (+16 more)
 
 ### Community 12 - "KtpWiki"
-Cohesion: 0.11
-Nodes (5): PostgresDocument, digest(), KtpWiki, relevance(), terms()
+Cohesion: 0.08
+Nodes (7): PostgresDocument, PostgresIdentities, PostgresWiki, create_runtime_app(), create_vercel_app(), lifespan(), test_vercel_runtime_uses_durable_adapters()
 
-### Community 13 - "scripts/shared-context-prototype/server.py"
-Cohesion: 0.16
-Nodes (13): do_chat(), format_shared(), llm(), log_event(), run_inference(), run_summarizer(), do_chat(), format_shared() (+5 more)
+### Community 13 - "shared-context-prototype/server.py"
+Cohesion: 0.18
+Nodes (9): do_chat(), format_shared(), fresh_state(), Handler, llm(), log_event(), run_inference(), run_summarizer() (+1 more)
 
 ### Community 14 - "remote.py"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (3): MCPPathOnly, RegistryVerifier, remote_app()
 
 ### Community 15 - "test_ktp_wiki.py"
-Cohesion: 0.13
-Nodes (15): contribute(), install_index(), seed(), test_api_admin_review_and_embed_policy(), test_assistant_retrieves_only_deployed_content_and_uses_no_chat_history(), test_capture_failure_does_not_fail_chat_and_can_retry(), test_deduplicates_across_conversations_and_concurrent_reconciliation(), test_export_requires_approval_and_escapes_active_markdown() (+7 more)
+Cohesion: 0.10
+Nodes (20): anyio_backend(), disable_background_wiki_network(), identities(), service(), contribute(), install_index(), seed(), test_api_admin_review_and_embed_policy() (+12 more)
 
 ### Community 16 - "cli.py"
-Cohesion: 0.13
-Nodes (15): connection_urls(), inspect(), main(), migrate(), main(), export_backup(), import_backup(), PostgresStorage (+7 more)
+Cohesion: 0.17
+Nodes (13): connection_urls(), inspect(), main(), migrate(), main(), export_backup(), import_backup(), PostgresStorage (+5 more)
 
 ### Community 17 - "shared-app.js"
 Cohesion: 0.16
@@ -196,13 +203,17 @@ Nodes (25): Provision services with neon config, accept(), api(), clearSelection
 Cohesion: 0.16
 Nodes (13): Perspectives and time, assert, fs, html, { JSDOM }, memory(), ok(), script (+5 more)
 
+### Community 20 - "KtpWiki"
+Cohesion: 0.26
+Nodes (4): digest(), KtpWiki, relevance(), terms()
+
 ### Community 21 - "shared_workspace.test.cjs"
 Cohesion: 0.14
 Nodes (11): assert, copy(), fixture, fs, generated, html, { JSDOM }, response() (+3 more)
 
-### Community 22 - "json"
+### Community 22 - "auth.py"
 Cohesion: 0.19
-Nodes (3): main(), request(), atomic_json()
+Nodes (6): evaluate(), score(), Config, test_detector_reports_injected_private_event_and_missing_relevant(), test_fixture_meets_acceptance_criteria(), test_no_observations_are_not_reported_as_perfect()
 
 ### Community 23 - "ktp_workspace.test.cjs"
 Cohesion: 0.17
@@ -225,8 +236,8 @@ Cohesion: 0.38
 Nodes (10): addMessage(), ask(), esc(), load(), mutate(), notice(), renderStatus(), renderSuggestions() (+2 more)
 
 ### Community 30 - "Lakebase Postgres"
-Cohesion: 0.05
-Nodes (29): 1. Select the organization and project, 2. Get the connection string, 3. Pick the connection method and driver, 4. Set up the schema, Autoscaling, Branching, Choose CLI or MCP, Connection Pooling (+21 more)
+Cohesion: 0.15
+Nodes (13): Autoscaling, Branching, Connection Pooling, Gotchas, Instant Restore, IP Allow Lists, Lakebase Postgres, Lakebase Search (+5 more)
 
 ### Community 32 - "Claimable Neon"
 Cohesion: 0.29
@@ -245,8 +256,8 @@ Cohesion: 0.29
 Nodes (7): Build next, Current implementation, Find your starting point, Integrate an agent, Shared chats. Connected context., Ship these docs separately, Understand the code
 
 ### Community 36 - "SlackNotes"
-Cohesion: 0.16
-Nodes (17): clean_text(), main(), run(), flush(), receive(), SlackNotes, source_link(), terms() (+9 more)
+Cohesion: 0.13
+Nodes (22): LocalAnswerer, run(), generate_answers(), SlackNotes, source_link(), Publisher, event(), test_connector_attribution_does_not_match_unrelated_notes() (+14 more)
 
 ### Community 37 - "Implementation progress"
 Cohesion: 0.22
@@ -284,9 +295,9 @@ Nodes (5): Event lifecycle, Memory, conflicts, and time, Perspective and arbitra
 Cohesion: 0.40
 Nodes (4): Change workflow, Local checks, Release independence, Testing and releases
 
-### Community 46 - "generate_docs.py"
-Cohesion: 0.12
-Nodes (7): backlog(), fence(), generate(), write(), main(), phase(), test_authenticated_remote_mcp_and_revocation()
+### Community 46 - "slack_bot.py"
+Cohesion: 0.11
+Nodes (5): main(), phase(), clean_text(), main(), terms()
 
 ### Community 47 - "deploy"
 Cohesion: 0.12
@@ -304,9 +315,9 @@ Nodes (3): Behavior, Documentation and operation, Validation
 Cohesion: 0.25
 Nodes (11): runs-on, steps, frontend, steps, run, uses, with, steps (+3 more)
 
-### Community 55 - "pytest"
-Cohesion: 0.05
-Nodes (33): create_vercel_app(), lifespan(), anyio_backend(), disable_background_wiki_network(), identities(), service(), auth(), client() (+25 more)
+### Community 55 - "test_console.py"
+Cohesion: 0.11
+Nodes (14): auth(), client(), test_http_lifecycle_and_identity_binding(), test_private_metadata_is_not_exposed(), test_reads_require_auth(), call(), console(), headers() (+6 more)
 
 ### Community 56 - "jobs"
 Cohesion: 0.33
@@ -324,17 +335,13 @@ Nodes (8): excludeFiles, maxDuration, framework, functions, app.py, git, deploym
 Cohesion: 0.22
 Nodes (8): jobs, name, on, pull_request, push, workflow_dispatch, permissions, contents
 
-### Community 68 - "create_server"
-Cohesion: 0.38
-Nodes (5): create_server(), authenticated(), end_headers(), __init__(), send_head()
+### Community 67 - "json"
+Cohesion: 0.18
+Nodes (3): main(), request(), atomic_json()
 
 ### Community 69 - "Operations runbook"
 Cohesion: 0.29
 Nodes (7): Back up, Common failures, Credential handling, Migration and rollback, Operations runbook, Restore, Start and verify
-
-### Community 70 - "cloud_state.py"
-Cohesion: 0.19
-Nodes (6): PostgresIdentities, PostgresSharedContext, PostgresWiki, Config, create_runtime_app(), test_identity_rotation_and_wiki_capture_survive_restart()
 
 ### Community 71 - "mkdocs.yml"
 Cohesion: 0.14
@@ -376,25 +383,57 @@ Nodes (5): Start here, Build tally, Changelog, Engineering home, Quick start
 Cohesion: 0.67
 Nodes (3): markdown_extensions, toc, permalink
 
+### Community 83 - "pytest"
+Cohesion: 0.22
+Nodes (5): PostgresSharedContext, test_auxiliary_document_serializes_replicas_and_rolls_back(), test_chat_and_sessions_survive_replica_restart(), test_identity_rotation_and_wiki_capture_survive_restart(), postgres()
+
+### Community 84 - "package_docs.py"
+Cohesion: 0.29
+Nodes (3): Choose CLI or MCP, check(), main()
+
+### Community 87 - "hybrid-search.md"
+Cohesion: 0.38
+Nodes (3): Adapt the Hybrid Search, Hybrid Search, RRF Example
+
+### Community 88 - "Full-Text Search with BM25 Ranking"
+Cohesion: 0.33
+Nodes (6): Full-Text Search with BM25 Ranking, Prepare and Index Text, Query and Interpret Scores, Set Parameters at Build Time or Per Query, Set the Candidate Limit, Use Prefilter Selectively
+
+### Community 89 - "Setup Flow"
+Cohesion: 0.33
+Nodes (6): 1. Select the organization and project, 2. Get the connection string, 3. Pick the connection method and driver, 4. Set up the schema, Setup Flow, When to use pooled vs direct connections
+
+### Community 91 - "test_docs.py"
+Cohesion: 0.53
+Nodes (4): load(), test_artifact_check_rejects_broken_links_and_credentials(), test_generated_reference_ignores_live_configuration(), test_internal_server_protects_pages_assets_and_traversal()
+
+### Community 93 - "Troubleshooting and Neon-Specific Performance"
+Cohesion: 0.40
+Nodes (5): Inspect Neon Cache Behavior Per Query, Interpret Results Safely, Performance Workflow, Pick the Diagnostic, Troubleshooting and Neon-Specific Performance
+
+### Community 96 - "test_buildout.py"
+Cohesion: 0.18
+Nodes (9): Benchmarks, shared(), test_activity_shared_results_are_redacted_after_access_revocation(), test_agent_management_persists_and_revokes_existing_identity(), test_evaluation_runs_are_persisted_and_scoped(), test_idempotency_is_atomic_scoped_and_rejects_changed_payload(), test_product_contract_query_diff_commit_and_forget(), test_release_graph_isolated_branches_conservative_merge_and_revert() (+1 more)
+
 ## Knowledge Gaps
 - **1 isolated node(s):** `memora-mcp`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 483 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 491 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Memora` connect `Memora buildout plan` to `frontend.test.cjs`, `HTTP example (PowerShell)`?**
-  _High betweenness centrality (0.255) - this node is a cross-community bridge._
+- **Why does `create_app()` connect `create_app` to `test_buildout.py`, `StoreInput`, `SharedContext`, `os`, `console.py`, `api.py`, `KtpWiki`, `remote.py`, `test_ktp_wiki.py`, `cli.py`, `KtpWiki`, `test_console.py`, `lifespan`, `workspace_result`, `HTTP example (PowerShell)`?**
+  _High betweenness centrality (0.233) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `create_app()` (e.g. with `lifespan()` and `test_api_admin_review_and_embed_policy()`) actually correct?**
   _`create_app()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `memora-mcp` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `MemoryError` be split into smaller, more focused modules?**
-  _Cohesion score 0.07974756167527251 - nodes in this community are weakly interconnected._
-- **Why does `create_app()` connect `create_app` to `MemoryError`, `StoreInput`, `SharedContext`, `cloud_state.py`, `console.py`, `api.py`, `KtpWiki`, `generate_docs.py`, `remote.py`, `cli.py`, `test_ktp_wiki.py`, `pytest`, `lifespan`, `workspace_result`, `HTTP example (PowerShell)`?**
-  _High betweenness centrality (0.239) - this node is a cross-community bridge._
+  _Cohesion score 0.07919506653683869 - nodes in this community are weakly interconnected._
+- **Why does `Memora` connect `Memora buildout plan` to `frontend.test.cjs`, `HTTP example (PowerShell)`?**
+  _High betweenness centrality (0.229) - this node is a cross-community bridge._
 - **Are the 21 inferred relationships involving `MemoryError` (e.g. with `Benchmarks` and `RegistryVerifier`) actually correct?**
   _`MemoryError` has 21 INFERRED edges - model-reasoned connections that need verification._
-- **Should `Lakebase Postgres` be split into smaller, more focused modules?**
-  _Cohesion score 0.09956709956709957 - nodes in this community are weakly interconnected._
+- **Should `StoreInput` be split into smaller, more focused modules?**
+  _Cohesion score 0.1497326203208556 - nodes in this community are weakly interconnected._

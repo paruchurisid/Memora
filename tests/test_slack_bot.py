@@ -111,3 +111,94 @@ def test_distinctive_match_excludes_weak_generic_overlap(tmp_path):
     )["reply"]
     assert len(reply) == 3
     assert "Quartz Otter" in reply[1]["text"]["text"]
+
+
+def test_share_ack_is_immediate_and_answer_is_added_durably(tmp_path):
+    path = tmp_path / "notes.sqlite3"
+    notes = SlackNotes(path, model_answers=True)
+    request = event("share What is 17 plus 25?")
+    ack = notes.handle(request, "BOT")
+    assert "Saved your question" in ack["reply"]
+    assert notes.handle(request, "BOT") is None
+    event_id, job = SlackNotes(path).next_answer("T1")
+    assert job["prompt"] == "What is 17 plus 25?"
+    notes.finish_answer("T1", event_id, job, "17 plus 25 is 42.")
+    with notes.connect() as db:
+        content = db.execute("SELECT text FROM notes").fetchone()[0]
+        assert "What is 17 plus 25?" in content
+        assert "AI-generated answer: 17 plus 25 is 42." in content
+        assert db.execute("SELECT job,state FROM answer_jobs").fetchone() == ("{}", "done")
+    assert len(notes.pending("T1")) == 1  # A fast answer cannot overtake its acknowledgment.
+    notes.delivered("T1", event_id)
+    assert "17 plus 25 is 42." in str(notes.pending("T1")[0])
+
+
+def test_private_question_answer_is_not_published_to_notes(tmp_path):
+    notes = SlackNotes(tmp_path / "notes.sqlite3", model_answers=True)
+    notes.handle(
+        event(
+            "My secret number is 42. What is twice that?",
+            channel="D1",
+            type="message",
+            channel_type="im",
+        ),
+        "BOT",
+    )
+    event_id, job = notes.next_answer("T1")
+    assert not job["share"]
+    notes.finish_answer("T1", event_id, job, "84")
+    with notes.connect() as db:
+        assert db.execute("SELECT count(*) FROM notes").fetchone()[0] == 0
+    assert notes.pending("T1")[-1][1]["channel"] == "D1"
+
+
+def test_shared_question_gets_prior_shared_context_but_not_itself_or_other_team(tmp_path):
+    notes = SlackNotes(tmp_path / "notes.sqlite3")
+    notes.handle(event("share Cedar Lantern owner is Maya"), "BOT")
+    notes.handle(event("share Cedar Lantern private code FOREIGN", team="T2"), "BOT")
+    notes.model_answers = True
+    notes.handle(event("share Who owns Cedar Lantern?", ts="2.0"), "BOT")
+    _, job = notes.next_answer("T1")
+    context = str(job["references"])
+    assert "owner is Maya" in context
+    assert "FOREIGN" not in context and "Who owns" not in context
+
+
+def test_model_failure_keeps_saved_question_and_reports_failure(tmp_path):
+    notes = SlackNotes(tmp_path / "notes.sqlite3", model_answers=True)
+    notes.handle(event("share What is 17 plus 25?"), "BOT")
+    event_id, job = notes.next_answer("T1")
+    notes.finish_answer("T1", event_id, job, "Model unavailable", failed=True)
+    with notes.connect() as db:
+        assert db.execute("SELECT text FROM notes").fetchone()[0] == "What is 17 plus 25?"
+    notes.delivered("T1", event_id)
+    assert "answer unavailable" in str(notes.pending("T1")[-1])
+
+
+def test_general_questions_do_not_pick_up_shared_validation_boilerplate(tmp_path):
+    notes = SlackNotes(tmp_path / "notes.sqlite3", model_answers=True)
+    notes.handle(
+        event(
+            "share Synthetic validation for Project Solar Finch: What is 17 plus 25? Answer in one short sentence."
+        ),
+        "BOT",
+    )
+    notes.handle(
+        event(
+            "Give two practical ways to keep team standups short. This is an unshared validation question.",
+            ts="2.0",
+        ),
+        "BOT",
+    )
+    notes.next_answer("T1")
+    _, job = notes.next_answer("T1")
+    assert job["references"] == []
+    notes.handle(
+        event(
+            "share Synthetic validation for Project Maple Comet: What is 18 plus 24? Answer in one short sentence.",
+            ts="3.0",
+        ),
+        "BOT",
+    )
+    _, math_job = notes.next_answer("T1")
+    assert math_job["references"] == []

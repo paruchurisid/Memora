@@ -126,10 +126,10 @@
     "semantic_hash": "71e8f8190762d1f4ca359568a748a717"
   },
   "scripts/configure_openai_demo.py": {
-    "mtime": 1793902578.7521372,
-    "seen": 1793903511.5019891,
-    "ast_hash": "8f028cd910f46546ae11c613e8549e8f",
-    "semantic_hash": "8f028cd910f46546ae11c613e8549e8f"
+    "mtime": 1794319145.4369216,
+    "seen": 1794320401.269025,
+    "ast_hash": "1bcbb8449e693f90020e716fb2a90e77",
+    "semantic_hash": ""
   },
   "scripts/connect_neon.py": {
     "mtime": 1793902578.7522056,
@@ -162,9 +162,9 @@
     "semantic_hash": "da928aabe6cb21081385272542856d1d"
   },
   "scripts/shared-context-prototype/server.py": {
-    "mtime": 1793902578.7528,
-    "seen": 1793903511.501992,
-    "ast_hash": "57e93d044d18571f7124f34ffc2451f7",
+    "mtime": 1794320318.9017358,
+    "seen": 1794320401.2690308,
+    "ast_hash": "a98d386d8e1c70fb92dc9e138567fa49",
     "semantic_hash": ""
   },
   "semantic-evaluation-report.json": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "shared-context-prototype/server.py": {
-    "mtime": 1793902578.7534835,
-    "seen": 1793903511.501993,
-    "ast_hash": "57e93d044d18571f7124f34ffc2451f7",
+    "mtime": 1794320318.9101186,
+    "seen": 1794320401.269034,
+    "ast_hash": "a98d386d8e1c70fb92dc9e138567fa49",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -198,9 +198,9 @@
     "semantic_hash": "746aff14c3a098a28fe9d01d54f174a9"
   },
   "src/memora/api.py": {
-    "mtime": 1794318905.4947462,
-    "seen": 1794318918.158384,
-    "ast_hash": "4c1baa9c969235501396832ace5067ae",
+    "mtime": 1794318921.5226948,
+    "seen": 1794320401.269037,
+    "ast_hash": "07c7fcd6267f4b2925f2eda3e628ce28",
     "semantic_hash": ""
   },
   "src/memora/auth.py": {
@@ -258,10 +258,10 @@
     "semantic_hash": "7342a4ff74609b86f61350e897c23341"
   },
   "src/memora/postgres.py": {
-    "mtime": 1793902578.7546022,
-    "seen": 1793903511.502,
-    "ast_hash": "4ebcd2f51c979515ede96f7bc5b3908d",
-    "semantic_hash": "4ebcd2f51c979515ede96f7bc5b3908d"
+    "mtime": 1794319145.356924,
+    "seen": 1794320401.269048,
+    "ast_hash": "da542d0ba626d6ee34d4e52d90349e08",
+    "semantic_hash": ""
   },
   "src/memora/protocol.py": {
     "mtime": 1793902578.7546525,
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1794318905.4974768,
-    "seen": 1794318918.158329,
-    "ast_hash": "b2b35c0b106a35f71f31a0ae9eeaa431",
+    "mtime": 1794320364.225383,
+    "seen": 1794320401.269008,
+    "ast_hash": "ce4bca2632588229c3badec5d0fb34da",
     "semantic_hash": ""
   },
   ".github/workflows/docs.yml": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1793903745.860342,
-    "seen": 1793903863.415753,
-    "ast_hash": "91cf28f25cf57467c41dc6d0f06e212d",
+    "mtime": 1794319088.7816372,
+    "seen": 1794320401.269088,
+    "ast_hash": "06c5551b4de1a7556e01afbabf8cbf4a",
     "semantic_hash": ""
   },
   "compose.yaml": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "mkdocs.yml": {
-    "mtime": 1793902578.7516935,
-    "seen": 1793903511.501987,
-    "ast_hash": "e022a1122c1e71c7874f148d3fe6a0cf",
+    "mtime": 1794319088.782613,
+    "seen": 1794320401.269021,
+    "ast_hash": "ccd50ff2999db3e7e18d1d7799443c92",
     "semantic_hash": ""
   },
   "scripts/shared-context-prototype/index.html": {
@@ -618,9 +618,9 @@
     "semantic_hash": ""
   },
   "tests/test_shared_context.py": {
-    "mtime": 1793902578.756529,
-    "seen": 1793903511.502012,
-    "ast_hash": "5f3959e79576bdbef587cbc000daccd5",
+    "mtime": 1794319145.437574,
+    "seen": 1794320401.2690759,
+    "ast_hash": "9b8a2d01715ec85c40c73279302f3cfa",
     "semantic_hash": ""
   },
   "src/memora/ktp_wiki.py": {
@@ -666,21 +666,21 @@
     "semantic_hash": ""
   },
   "src/memora/slack_bot.py": {
-    "mtime": 1794318907.7212076,
-    "seen": 1794318918.158423,
-    "ast_hash": "5a5788b24229eddf212e4be8fec0aabd",
+    "mtime": 1794326582.156285,
+    "seen": 1794326587.114742,
+    "ast_hash": "06dad83fd4cafe13484ca54ebca6fd20",
     "semantic_hash": ""
   },
   "tests/test_slack_bot.py": {
-    "mtime": 1794318907.762489,
-    "seen": 1794318918.158463,
-    "ast_hash": "fbfeba5f80ce547c009a0155e05ed9a9",
+    "mtime": 1794326582.2451208,
+    "seen": 1794326587.1147652,
+    "ast_hash": "3818acccc611556f3734170d218495ef",
     "semantic_hash": ""
   },
   "docs/slack-bot.md": {
-    "mtime": 1794317916.432572,
-    "seen": 1794318534.884876,
-    "ast_hash": "6c58823a902ae41c6bbe13c8ddba2f25",
+    "mtime": 1794323293.9541497,
+    "seen": 1794323328.5999098,
+    "ast_hash": "4188fcc2e4f96b5b1861c628bac7a5e6",
     "semantic_hash": ""
   },
   "scripts/stress_slack_bot.py": {
@@ -702,15 +702,51 @@
     "semantic_hash": ""
   },
   "src/memora/vercel_app.py": {
-    "mtime": 1794318905.4953048,
-    "seen": 1794318918.158436,
-    "ast_hash": "2a8ca7433e95b5a5ce3ea25fa0464e8d",
+    "mtime": 1794319072.952935,
+    "seen": 1794320401.269061,
+    "ast_hash": "f67b0bd54ba1131e380b9225c10ad8d6",
     "semantic_hash": ""
   },
   "vercel.json": {
     "mtime": 1794318905.4958184,
     "seen": 1794318918.158465,
     "ast_hash": "85fb891bd2588c6993764be047e1e4ca",
+    "semantic_hash": ""
+  },
+  "tests/test_cloud_state.py": {
+    "mtime": 1794320428.9623675,
+    "seen": 1794320539.048938,
+    "ast_hash": "efead9f1926ebc0685b50c4366c0c4ae",
+    "semantic_hash": ""
+  },
+  "tests/test_vercel_app.py": {
+    "mtime": 1794318959.2087293,
+    "seen": 1794320401.269078,
+    "ast_hash": "2fbb753bf9b0f631976c3b5d2b505ea4",
+    "semantic_hash": ""
+  },
+  "docs/vercel.md": {
+    "mtime": 1794320318.9164128,
+    "seen": 1794320401.269106,
+    "ast_hash": "3818a3a272aee615dd9324567dc4e903",
+    "semantic_hash": ""
+  },
+  "src/memora/slack_answers.py": {
+    "mtime": 1794326582.1565397,
+    "seen": 1794326587.114741,
+    "ast_hash": "19f3dc25942f5e82696ec753ab0ac4d6",
+    "semantic_hash": ""
+  },
+  "src/memora/slack_delivery.py": {
+    "mtime": 1794322227.4204586,
+    "seen": 1794323328.599859,
+    "ast_hash": "b95db37ccde8269a4322b5367283a6b6",
+    "semantic_hash": ""
+  },
+  "tests/test_slack_delivery.py": {
+    "mtime": 1794322271.4591293,
+    "seen": 1794323328.599882,
+    "ast_hash": "e8c1513fd31d669954a8ac74ef735785",
     "semantic_hash": ""
   },
   "package-lock.json": {

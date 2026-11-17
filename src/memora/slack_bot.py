@@ -1,7 +1,7 @@
-"""Socket Mode worker for explicitly shared, workspace-scoped Slack notes.
+"""Socket Mode assistant with local model answers and explicit workspace sharing.
 
-Answers quote stored notes rather than generating facts. Ordinary messages and
-DM history are never stored. Run with ``python -m memora.slack_bot``.
+Ordinary questions are not published as notes. Explicitly shared questions and
+their generated answers are workspace-scoped. Run with ``python -m memora.slack_bot``.
 """
 
 import argparse
@@ -12,7 +12,7 @@ import re
 import signal
 import sqlite3
 import threading
-import uuid
+import time
 from pathlib import Path
 
 from filelock import FileLock
@@ -75,6 +75,23 @@ STOPWORDS = set(
         "workspace",
         "you",
         "your",
+        "answer",
+        "question",
+        "questions",
+        "synthetic",
+        "fixture",
+        "project",
+        "only",
+        "after",
+        "its",
+        "give",
+        "one",
+        "two",
+        "short",
+        "sentence",
+        "sentences",
+        "briefly",
+        "concisely",
     ]
 )
 
@@ -86,7 +103,9 @@ def clean_text(text):
 def terms(text):
     text = clean_text(text)
     text = re.sub(r"<[^>]+>", " ", text)
-    return {t for t in re.findall(r"[\w-]+", text.casefold()) if len(t) > 2} - STOPWORDS
+    return {
+        t for t in re.findall(r"[\w-]+", text.casefold()) if len(t) > 2 or t.isdigit()
+    } - STOPWORDS
 
 
 def source_link(team, channel, ts):
@@ -94,8 +113,9 @@ def source_link(team, channel, ts):
 
 
 class SlackNotes:
-    def __init__(self, path):
+    def __init__(self, path, *, model_answers=False):
         self.path = Path(path)
+        self.model_answers = model_answers
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute(
@@ -105,6 +125,10 @@ class SlackNotes:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS processed (team TEXT, event_id TEXT, "
                 "reply TEXT, delivered INTEGER DEFAULT 0, PRIMARY KEY(team, event_id))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS answer_jobs (team TEXT, event_id TEXT, "
+                "job TEXT, state TEXT DEFAULT 'pending', PRIMARY KEY(team, event_id))"
             )
         self.path.chmod(0o600)
 
@@ -153,52 +177,38 @@ class SlackNotes:
                 reply = (
                     "Memora is connected. Use `@Memora share <note>` to publish a workspace note, "
                     "then ask @Memora about it in another channel. "
-                    "I answer from explicitly shared notes and cite their authors. "
+                    "I answer questions with a local model and cite shared context. Use share to publish the question and answer. "
                     "This restored worker has a separate note store; older demo notes are not imported."
                 )
             else:
-                query = terms(text)
-                rows = db.execute(
-                    "SELECT channel, ts, author, text FROM notes WHERE team=? ORDER BY ts DESC",
-                    (team,),
-                ).fetchall()
-                ranked = sorted(
-                    ((len(query & terms(row[3])), row) for row in rows),
-                    key=lambda item: item[0],
-                    reverse=True,
+                reply = self.references(db, team, text)
+            wants_answer = self.model_answers and (
+                (share and content and len(content) <= 2000)
+                or (not share and text.casefold() not in {"help", "status", "ping", ""})
+            )
+            if wants_answer:
+                reference_reply = (
+                    self.references(db, team, content, (channel, ts)) if share else reply
                 )
-                # Keep weak generic overlap from trailing a much stronger topic match.
-                best_score = ranked[0][0] if ranked else 0
-                required = max(min(2, len(query)), best_score * 0.75)
-                matches = [row for score, row in ranked if score >= required and score > 0]
-                if not matches:
-                    reply = (
-                        "No explicitly shared notes match in this worker's store. "
-                        "Use `@Memora share <note>` to publish one. "
-                        "I won't invent an answer. Older demo notes have not been imported."
-                    )
-                else:
-                    sections = ["*Matching shared notes* (quoted; not independently verified)"]
-                    for source, stamp, user, content in matches[:3]:
-                        # plain_text blocks prevent stored text from injecting mentions/formatting.
-                        sections.extend(
-                            [
-                                {
-                                    "type": "section",
-                                    "text": {"type": "plain_text", "text": content},
-                                },
-                                {
-                                    "type": "context",
-                                    "elements": [
-                                        {
-                                            "type": "mrkdwn",
-                                            "text": f"<{source_link(team, source, stamp)}|Shared note> by <@{user}>",
-                                        }
-                                    ],
-                                },
-                            ]
-                        )
-                    reply = sections
+                references = reference_reply if isinstance(reference_reply, list) else []
+                job = {
+                    "prompt": content if share else text,
+                    "channel": channel,
+                    "thread_ts": event.get("thread_ts", ts),
+                    "ts": ts,
+                    "author": author,
+                    "share": bool(share),
+                    "references": references,
+                }
+                db.execute(
+                    "INSERT INTO answer_jobs (team,event_id,job) VALUES (?,?,?)",
+                    (team, event_id, json.dumps(job)),
+                )
+                reply = (
+                    "Saved your question. I'm answering it now and will add the answer to the shared note."
+                    if share
+                    else "I'm answering your question…"
+                )
             result = {"channel": channel, "thread_ts": event.get("thread_ts", ts), "reply": reply}
             db.execute(
                 "INSERT INTO processed (team, event_id, reply) VALUES (?, ?, ?)",
@@ -206,12 +216,120 @@ class SlackNotes:
             )
         return result
 
+    def references(self, db, team, prompt, exclude=("", "")):
+        query = terms(prompt)
+        rows = db.execute(
+            "SELECT channel, ts, author, text FROM notes WHERE team=? AND NOT(channel=? AND ts=?) ORDER BY ts DESC",
+            (team, *exclude),
+        ).fetchall()
+        ranked = sorted(
+            ((len(query & terms(row[3])), row) for row in rows),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        # Keep weak generic overlap from trailing a much stronger topic match.
+        best_score = ranked[0][0] if ranked else 0
+        required = max(min(2, len(query)), best_score * 0.75)
+        matches = [row for score, row in ranked if score >= required and score > 0]
+        if not matches:
+            reply = (
+                "No explicitly shared notes match in this worker's store. "
+                "Use `@Memora share <note>` to publish one. "
+                "I won't invent an answer. Older demo notes have not been imported."
+            )
+        else:
+            sections = ["*Matching shared notes* (quoted; not independently verified)"]
+            for source, stamp, user, content in matches[:3]:
+                # plain_text blocks prevent stored text from injecting mentions/formatting.
+                sections.extend(
+                    [
+                        {
+                            "type": "section",
+                            "text": {"type": "plain_text", "text": content[:2800]},
+                        },
+                        {
+                            "type": "context",
+                            "elements": [
+                                {
+                                    "type": "mrkdwn",
+                                    "text": f"<{source_link(team, source, stamp)}|Shared note> by <@{user}>",
+                                }
+                            ],
+                        },
+                    ]
+                )
+            reply = sections
+        return reply
+
+    def next_answer(self, team):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT event_id,job FROM answer_jobs WHERE team=? AND state='pending' ORDER BY rowid LIMIT 1",
+                (team,),
+            ).fetchone()
+            if row:
+                db.execute(
+                    "UPDATE answer_jobs SET state='running' WHERE team=? AND event_id=?",
+                    (team, row[0]),
+                )
+                return row[0], json.loads(row[1])
+        return None
+
+    def finish_answer(self, team, event_id, job, answer, *, failed=False):
+        sections = [{"type": "section", "text": {"type": "plain_text", "text": answer[:2800]}}]
+        if job["share"]:
+            sections.append(
+                {
+                    "type": "context",
+                    "elements": [
+                        {
+                            "type": "mrkdwn",
+                            "text": f"{'Question saved; answer unavailable' if failed else 'Shared question and AI-generated answer'} · "
+                            f"<{source_link(team, job['channel'], job['ts'])}|note> by <@{job['author']}>",
+                        }
+                    ],
+                }
+            )
+        else:
+            sections.extend(
+                s for s in job["references"][1:] if isinstance(s, dict) and s["type"] == "context"
+            )
+        result = {
+            "channel": job["channel"],
+            "thread_ts": job["thread_ts"],
+            "reply": ["*Answer*", *sections],
+        }
+        with self.connect() as db:
+            if job["share"] and not failed:
+                db.execute(
+                    "UPDATE notes SET text=? WHERE team=? AND channel=? AND ts=?",
+                    (
+                        f"Question: {job['prompt']}\n\nAI-generated answer: {answer}",
+                        team,
+                        job["channel"],
+                        job["ts"],
+                    ),
+                )
+            db.execute(
+                "INSERT OR IGNORE INTO processed (team,event_id,reply) VALUES (?,?,?)",
+                (team, event_id + ":answer", json.dumps(result)),
+            )
+            # Ordinary questions are not shared, and transient prompts are cleared after use.
+            db.execute(
+                "UPDATE answer_jobs SET state='done',job='{}' WHERE team=? AND event_id=?",
+                (team, event_id),
+            )
+
     def pending(self, team):
         with self.connect() as db:
             return [
                 (event_id, json.loads(reply))
                 for event_id, reply in db.execute(
-                    "SELECT event_id, reply FROM processed WHERE team=? AND delivered=0 ORDER BY rowid",
+                    "SELECT p.event_id, p.reply FROM processed p WHERE p.team=? AND p.delivered=0 "
+                    "AND (p.event_id NOT LIKE '%:answer' OR EXISTS (SELECT 1 FROM processed original "
+                    "WHERE original.team=p.team AND original.event_id=substr(p.event_id,1,length(p.event_id)-7) "
+                    "AND original.delivered=1)) ORDER BY p.rowid",
                     (team,),
                 )
             ]
@@ -225,6 +343,7 @@ class SlackNotes:
 
 def run(path):
     from slack_sdk import WebClient
+    from slack_sdk.http_retry.builtin_handlers import RateLimitErrorRetryHandler
     from slack_sdk.socket_mode import SocketModeClient
     from slack_sdk.socket_mode.response import SocketModeResponse
 
@@ -233,33 +352,48 @@ def run(path):
     if not bot_token.startswith("xoxb-") or not app_token.startswith("xapp-"):
         raise ValueError("Set SLACK_BOT_TOKEN and SLACK_APP_TOKEN to existing Slack credentials")
     web = WebClient(token=bot_token, timeout=15)
+    web.retry_handlers.append(RateLimitErrorRetryHandler(max_retry_count=2))
     identity = web.auth_test()
     bot_user, team = identity["user_id"], identity["team_id"]
-    notes = SlackNotes(path)
-    client = SocketModeClient(app_token=app_token, web_client=web)
-    delivery_lock = threading.Lock()
+    from .slack_answers import LocalAnswerer
+    from .slack_delivery import Publisher
 
-    def flush():
-        with delivery_lock:
-            for event_id, result in notes.pending(team):
-                reply = result.pop("reply")
-                result["client_msg_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, team + event_id))
-                if isinstance(reply, list):
-                    title, *sections = reply
-                    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": title}}]
-                    web.chat_postMessage(
-                        **result,
-                        text=title,
-                        blocks=blocks + sections,
-                        unfurl_links=False,
-                        unfurl_media=False,
-                    )
-                else:
-                    web.chat_postMessage(
-                        **result, text=reply, unfurl_links=False, unfurl_media=False
-                    )
-                notes.delivered(team, event_id)
-                LOG.info("Handled Slack event %s", event_id)
+    notes = SlackNotes(path, model_answers=True)
+    with notes.connect() as db:
+        db.execute(
+            "UPDATE answer_jobs SET state='pending' WHERE team=? AND state='running'", (team,)
+        )
+    client = SocketModeClient(app_token=app_token, web_client=web, ping_interval=3)
+    stopped, outgoing, answers_ready = threading.Event(), threading.Event(), threading.Event()
+    publisher = Publisher(notes, team, web, outgoing)
+
+    def generate_answers():
+        answerer = LocalAnswerer()
+        try:
+            answerer.warm()
+            LOG.info("Local model warm: %s", answerer.model)
+        except Exception as exc:
+            LOG.error("Model warmup unavailable (%s)", type(exc).__name__)
+        while not stopped.is_set():
+            pending = notes.next_answer(team)
+            if not pending:
+                answers_ready.wait(0.2)
+                answers_ready.clear()
+                continue
+            event_id, job = pending
+            started = time.monotonic()
+            try:
+                answer = answerer.answer(job["prompt"], job["references"])
+                failed = False
+            except Exception as exc:
+                LOG.error("Model answer failed (%s)", type(exc).__name__)
+                answer = "The local model is temporarily unavailable. Please try again. Your shared question, if any, is saved."
+                failed = True
+            notes.finish_answer(team, event_id, job, answer, failed=failed)
+            LOG.info(
+                "Model answer %s ready in %.0fms", event_id, (time.monotonic() - started) * 1000
+            )
+            outgoing.set()
 
     def receive(socket, request):
         if request.type != "events_api":
@@ -269,25 +403,30 @@ def run(path):
             return
         try:
             notes.handle(request.payload, bot_user)
-            flush()
+            outgoing.set()
+            answers_ready.set()
         except Exception as exc:
             # Do not log SDK exceptions with tokens, request text, or note content.
             LOG.error("Slack event failed (%s)", type(exc).__name__)
 
     client.socket_mode_request_listeners.append(receive)
-    stopped = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
     try:
         client.connect()
         LOG.info("Memora Slack worker connected: team=%s user=%s store=%s", team, bot_user, path)
-        while not stopped.wait(5):
-            try:
-                flush()
-            except Exception as exc:
-                LOG.error("Slack delivery will retry (%s)", type(exc).__name__)
+        for index in range(2):
+            threading.Thread(
+                target=generate_answers, name=f"slack-model-{index}", daemon=True
+            ).start()
+        while not stopped.is_set():
+            outgoing.wait(0.2)
+            outgoing.clear()
+            publisher.flush()
     finally:
+        stopped.set()
         client.close()
+        publisher.close()
 
 
 def main():
