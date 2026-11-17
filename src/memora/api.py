@@ -392,6 +392,70 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
             raise MemoryError("Enter a question between 1 and 2000 characters", 422)
         return ktp_wiki.answer(question.strip())
 
+    @app.get("/shared-context/api/library")
+    def conversation_library(query: str = "", user=Depends(shared_context_member)):
+        return {
+            "records": shared_context.library_list(user.owned, query),
+            "collections": shared_context.library_collections(user.owned),
+            "organization": shared_context.library_organization(user.owned),
+        }
+
+    @app.post("/shared-context/api/library/collections", status_code=201)
+    def conversation_collection_create(body: dict, user=Depends(shared_context_member)):
+        try:
+            collection_id = shared_context.library_collection_create(body, user.id, user.owned)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        return {"collection_id": collection_id}
+
+    @app.post("/shared-context/api/library/collections/{collection_id}")
+    def conversation_collection_change(
+        collection_id: str, body: dict, user=Depends(shared_context_member)
+    ):
+        try:
+            changed = shared_context.library_collection_change(collection_id, body, user.owned)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        if not changed:
+            raise MemoryError("Collection or shared conversation not found", 404)
+        return {"ok": True}
+
+    @app.get("/shared-context/api/library/{record_id}")
+    def conversation_library_read(record_id: str, user=Depends(shared_context_member)):
+        record = shared_context.library_read(record_id, user.owned)
+        if record is None:
+            raise MemoryError("Conversation not found", 404)
+        return {"record": record}
+
+    @app.post("/shared-context/api/library", status_code=201)
+    def conversation_library_save(body: dict, user=Depends(shared_context_member)):
+        participant = owned_participant(body, user)
+        try:
+            record = shared_context.library_save(body, participant, user.owned)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        return {"record": record}
+
+    @app.post("/shared-context/api/library/{record_id}")
+    def conversation_library_edit(record_id: str, body: dict, user=Depends(shared_context_member)):
+        try:
+            record = shared_context.library_edit(record_id, body, user.owned)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        if record is None:
+            raise MemoryError("Conversation not found", 404)
+        return {"record": record}
+
+    @app.post("/shared-context/api/library/{record_id}/notes")
+    def conversation_note(record_id: str, body: dict, user=Depends(shared_context_member)):
+        try:
+            changed = shared_context.library_note(record_id, body, user.id, user.owned)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        if not changed:
+            raise MemoryError("Conversation or editable note not found", 404)
+        return {"ok": True}
+
     @app.get("/console/identity")
     def console_identity(user=Depends(identity)):
         return {

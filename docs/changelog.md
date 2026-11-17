@@ -2,6 +2,34 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-11-04 — Standalone notes and nested project folders
+
+- Added standalone user-authored notes as independent library items, with original-text editing, search, private defaults, explicit sharing, and folder placement.
+- Extended collections into private/team project folders with subfolders, breadcrumb navigation, rename/reparent controls, and item add/move/remove actions. Legacy collections remain top-level team folders.
+- Enforced folder access, inherited subfolder sharing, duplicate sibling names, cycle prevention, and private-source isolation. No folder action automatically shares an item.
+- Verified 23 targeted backend tests and 15 frontend tests covering persistence, privacy, standalone-note editing, folder hierarchy, renaming, moving, and existing library/workspace behavior.
+
+## 2026-10-27 — User notes and reusable organization choices
+
+- Added attributed user notes alongside archive overviews. Accessible shared-chat readers can contribute, authors edit/delete their own notes, and notes inherit archive privacy and participate in search.
+- AI summaries and human notes have optional light red/light blue backgrounds. Source labels remain visible with colors off, and the preference persists in the browser. Extractive overviews remain labeled as transcript excerpts.
+- Save/import and metadata editing now use existing project/category dropdowns with explicit new-name entry. Permission-filtered choices remain available during search, and capitalization/whitespace variants reuse existing accessible names.
+- Verified 21 backend and 13 frontend tests covering note ownership, privacy, persistence, source separation, safe text rendering, color preferences, and organization selection.
+
+## 2026-10-22 — Shared conversation collections
+
+- Added named shared folders inside the conversation library. Teammates can add already shared chats to collections created by another person, preserving each original summary, transcript, and author.
+- Collection membership is separate from project/category/tag metadata; one chat can appear in multiple collections. Removing an entry does not delete its source chat.
+- Private chats cannot be contributed. Revoking sharing removes all memberships and re-sharing does not restore them automatically. Membership and folder counts persist across restarts.
+
+## 2026-10-08 — Conversation library
+
+- Added a library alongside the live workspace for saved chat snapshots and pasted transcripts.
+- Added model-generated summaries with a labeled extractive fallback, automatic topic suggestions, editable projects/categories/tags, full-transcript search, and title/recency sorting.
+- Archives start private. Owners explicitly share both summary and transcript with the workspace or revoke access; private data is filtered before search and detail retrieval.
+- Archives remain separate from the assistant's shared context. Existing shared-note behavior is unchanged.
+- Verified 18 backend tests and 8 frontend tests covering privacy, sharing/revocation, summarizer isolation, persistence, snapshot stability, and safe transcript rendering.
+
 ## 2026-09-09 — Engineering documentation platform
 
 - Added a separately deployable, searchable handbook with architecture, code map, integration references, operations, and a 20-item prioritized backlog.

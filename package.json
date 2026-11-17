@@ -2,9 +2,9 @@
   "name": "memora-console",
   "private": true,
   "scripts": {
-    "test": "node --test tests/shared_workspace.test.cjs tests/ktp_workspace.test.cjs",
-    "format": "prettier --write src/memora/static/index.html src/memora/static/shared-app.js src/memora/static/shared-app.css tests/shared_workspace.test.cjs src/memora/static/ktp.html src/memora/static/ktp.css src/memora/static/ktp.js src/memora/static/ktp-widget.js tests/ktp_workspace.test.cjs",
-    "check": "node --check src/memora/static/app.js && node --check src/memora/static/buildout.js && node --check src/memora/static/shared-app.js && node --check src/memora/static/ktp.js && node --check src/memora/static/ktp-widget.js"
+    "test": "node --test tests/shared_workspace.test.cjs tests/ktp_workspace.test.cjs tests/conversation_library.test.cjs",
+    "format": "prettier --write src/memora/static/index.html src/memora/static/shared-app.js src/memora/static/shared-app.css src/memora/static/library.js tests/shared_workspace.test.cjs tests/conversation_library.test.cjs src/memora/static/ktp.html src/memora/static/ktp.css src/memora/static/ktp.js src/memora/static/ktp-widget.js tests/ktp_workspace.test.cjs",
+    "check": "node --check src/memora/static/app.js && node --check src/memora/static/buildout.js && node --check src/memora/static/shared-app.js && node --check src/memora/static/library.js && node --check src/memora/static/ktp.js && node --check src/memora/static/ktp-widget.js"
   },
   "devDependencies": {
     "jsdom": "26.1.0",
