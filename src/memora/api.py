@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +18,18 @@ from .auth import MemoryError
 from .benchmarks import Benchmarks
 from .console import ConsoleBridge, ToolCall
 from .ktp_wiki import KtpWiki
+from .incident_assistant import IncidentAssistant
+from .incident_insights import IncidentInsights
+from .incidents import (
+    FixAttemptChange,
+    FixAttemptInput,
+    HypothesisReview,
+    IncidentChange,
+    IncidentChatInput,
+    IncidentCreate,
+    IncidentStore,
+    IncidentUpdate,
+)
 from .models import (
     AccessInput,
     AgentCreate,
@@ -96,6 +108,12 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
     )
     app.state.ktp_wiki = ktp_wiki
     shared_context.on_shared_turn = ktp_wiki.capture
+    incidents = IncidentStore(service.storage.directory / "incidents.json")
+    app.state.incidents = incidents
+    incident_assistant = IncidentAssistant(incidents, shared_context)
+    app.state.incident_assistant = incident_assistant
+    incident_insights = IncidentInsights(incidents, shared_context)
+    app.state.incident_insights = incident_insights
     static = Path(__file__).parent / "static"
     app.mount("/assets", StaticFiles(directory=static), name="assets")
 
@@ -186,9 +204,126 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
         service.identities.bind(user, user_id)
         return user
 
+    def incident_actor(
+        request: Request,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ):
+        # Bearer clients are always agents, even when a browser cookie is present.
+        # They can contribute evidence but cannot confirm a human decision.
+        if request.headers.get("authorization") is not None and credentials is None:
+            raise MemoryError("A valid bearer token is required", 401)
+        if credentials is not None:
+            user = service.identities.authenticate(credentials.credentials)
+            return {
+                "id": user.id,
+                "name": user.id,
+                "kind": "agent",
+                "can_write": user.role in {"owner", "editor"},
+            }
+        session = shared_context.session(request.cookies.get("memora_participant"))
+        if session is None:
+            raise MemoryError("Join the workspace to view incidents", 401)
+        participant = session["active"]
+        with shared_context.lock:
+            name = shared_context.state["participants"].get(participant, {}).get("name")
+        if name is None:
+            raise MemoryError("Join the workspace to view incidents", 401)
+        return {"id": participant, "name": name, "kind": "human", "can_write": True}
+
+    def incident_writer(request: Request, actor=Depends(incident_actor)):
+        # Local browser participation follows the chat workspace's session model.
+        # Reject cross-origin browser writes; authenticated agent clients use bearer tokens.
+        if actor["kind"] == "human":
+            origin = request.headers.get("origin")
+            allowed = {str(request.base_url).rstrip("/"), public_url.rstrip("/")}
+            if origin is not None and origin not in allowed:
+                raise MemoryError("Incident updates must come from this workspace", 403)
+        if not actor["can_write"]:
+            raise MemoryError("Viewer identities cannot contribute incident updates", 403)
+        return actor
+
     @app.get("/")
     def dashboard():
         return FileResponse(static / "index.html")
+
+    @app.get("/incidents")
+    def incident_page():
+        return FileResponse(static / "incidents.html")
+
+    @app.get("/incidents/api/state")
+    def incident_state(actor=Depends(incident_actor)):
+        return {"incidents": incidents.list(), "actor": actor}
+
+    @app.post("/incidents/api/incidents", status_code=201)
+    def incident_create(
+        body: IncidentCreate, background_tasks: BackgroundTasks, actor=Depends(incident_writer)
+    ):
+        incident = incidents.create(actor, body)
+        run = incident_insights.prepare_related(actor, incident["id"])
+        if run["candidates"] and shared_context.live:
+            background_tasks.add_task(incident_insights.run_related, run)
+            return {"incident": run["incident"]}
+        return {"incident": incident_insights.run_related(run)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/related", status_code=202)
+    def incident_related(
+        incident_id: str, background_tasks: BackgroundTasks, actor=Depends(incident_writer)
+    ):
+        run = incident_insights.prepare_related(actor, incident_id)
+        if run["candidates"] and shared_context.live:
+            background_tasks.add_task(incident_insights.run_related, run)
+            return {"incident": run["incident"]}
+        return {"incident": incident_insights.run_related(run)}
+
+    @app.get("/incidents/api/incidents/{incident_id}")
+    def incident_get(incident_id: str, actor=Depends(incident_actor)):
+        return {"incident": incidents.get(incident_id)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/updates", status_code=201)
+    def incident_update(incident_id: str, body: IncidentUpdate, actor=Depends(incident_writer)):
+        return {"incident": incidents.add_update(actor, incident_id, body)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/attempts", status_code=201)
+    def incident_attempt(incident_id: str, body: FixAttemptInput, actor=Depends(incident_writer)):
+        return {"incident": incidents.add_attempt(actor, incident_id, body)}
+
+    @app.patch("/incidents/api/incidents/{incident_id}/attempts/{attempt_id}")
+    def incident_attempt_result(
+        incident_id: str,
+        attempt_id: str,
+        body: FixAttemptChange,
+        actor=Depends(incident_writer),
+    ):
+        return {"incident": incidents.change_attempt(actor, incident_id, attempt_id, body)}
+
+    @app.patch("/incidents/api/incidents/{incident_id}")
+    def incident_change(incident_id: str, body: IncidentChange, actor=Depends(incident_writer)):
+        return {"incident": incidents.change(actor, incident_id, body)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/updates/{update_id}/review")
+    def incident_review(
+        incident_id: str,
+        update_id: str,
+        body: HypothesisReview,
+        actor=Depends(incident_writer),
+    ):
+        return {"incident": incidents.review(actor, incident_id, update_id, body)}
+
+    @app.post("/incidents/api/incidents/{incident_id}/chat/stream")
+    def incident_chat_stream(
+        incident_id: str, body: IncidentChatInput, actor=Depends(incident_writer)
+    ):
+        run = incident_assistant.prepare(actor, incident_id, body)
+
+        def events():
+            for item in incident_assistant.events(run):
+                yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api")
     def index():
@@ -200,6 +335,7 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
             "health": "/health",
             "authentication": "Memory routes require an Authorization: Bearer <token> header.",
             "getting_started": {
+                "incidents": "Open /incidents for the live software incident workspace.",
                 "http": "Use a token from memora.local.json with an HTTP client.",
                 "mcp": "Set MEMORA_TOKEN and run: uv run memora mcp (stdio transport).",
                 "mcp_http": "Connect an MCP client to /mcp with its bearer token.",

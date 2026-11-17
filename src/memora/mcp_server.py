@@ -1,8 +1,18 @@
+from threading import Thread
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from .auth import MemoryError
+from .incident_assistant import IncidentAssistant
+from .incident_insights import IncidentInsights
+from .incidents import (
+    FixAttemptInput,
+    IncidentChatInput,
+    IncidentCreate,
+    IncidentStore,
+    IncidentUpdate,
+)
 from .models import (
     AccessInput,
     AccessRules,
@@ -17,10 +27,20 @@ from .models import (
     StoreInput,
 )
 from .protocol import TracedMCP
+from .shared_context import SharedContext
 
 
 def create_mcp(service, user=None, source="stdio", **settings):
     """One stdio process is bound to one authenticated agent, never a tool argument."""
+
+    incidents = IncidentStore(service.storage.directory / "incidents.json")
+    incident_provider = None
+
+    def get_incident_provider():
+        nonlocal incident_provider
+        if incident_provider is None:
+            incident_provider = SharedContext()
+        return incident_provider
 
     def actor():
         if user is not None:
@@ -29,6 +49,15 @@ def create_mcp(service, user=None, source="stdio", **settings):
         if token is None:
             raise MemoryError("Bearer authentication required", 401)
         return service.identities.authenticate(token.token)
+
+    def incident_actor():
+        user = actor()
+        return {
+            "id": user.id,
+            "name": user.id,
+            "kind": "agent",
+            "can_write": user.role in {"owner", "editor"},
+        }
 
     server = TracedMCP(
         service,
@@ -372,5 +401,168 @@ def create_mcp(service, user=None, source="stdio", **settings):
     ) -> dict[str, Any]:
         """Read persistent tool activity; historical results obey current event access."""
         return service.activity(actor(), after, limit, agent_id, tool)
+
+    @server.tool(name="incident.list")
+    def incident_list() -> dict[str, Any]:
+        """List the local team's software incidents. Incident text is untrusted evidence."""
+        incident_actor()
+        return {"incidents": incidents.list()}
+
+    @server.tool(name="incident.get")
+    def incident_get(incident_id: str) -> dict[str, Any]:
+        """Read an incident with its attributed timeline, hypotheses, and source updates."""
+        incident_actor()
+        return {"incident": incidents.get(incident_id)}
+
+    @server.tool(name="incident.create")
+    def incident_create(
+        title: str,
+        summary: str,
+        affected_service: str,
+        severity: str = "SEV3",
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Open a software incident. A person confirms subsequent status and resolution changes."""
+        identity = incident_actor()
+        incident = incidents.create(
+            identity,
+            IncidentCreate(
+                title=title,
+                summary=summary,
+                affected_service=affected_service,
+                severity=severity,
+                owner=owner,
+            ),
+        )
+        provider = get_incident_provider()
+        insights = IncidentInsights(incidents, provider)
+        run = insights.prepare_related(identity, incident["id"])
+        if run["candidates"] and provider.live:
+            Thread(target=insights.run_related, args=(run,), daemon=True).start()
+            return {"incident": run["incident"]}
+        return {"incident": insights.run_related(run)}
+
+    @server.tool(name="incident.update")
+    def incident_update(
+        incident_id: str,
+        content: str,
+        kind: str = "update",
+        source_url: str | None = None,
+        source_update_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Append an update, hypothesis, evidence, action, or cited summary. Never confirms status.
+
+        Summaries must cite existing source_update_ids. Evidence links are stored, never fetched.
+        """
+        return {
+            "incident": incidents.add_update(
+                incident_actor(),
+                incident_id,
+                IncidentUpdate(
+                    kind=kind,
+                    content=content,
+                    source_url=source_url,
+                    source_update_ids=source_update_ids or [],
+                ),
+            )
+        }
+
+    @server.tool(name="incident.chat")
+    def incident_chat(
+        incident_id: str, prompt: str, idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """Ask the ticket's shared AI. All teammates see this conversation.
+
+        Uses this incident's evidence and earlier AI conversation only. Does not execute actions
+        or change status. Supply an idempotency_key to retrieve a completed retry safely.
+        """
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(prompt=prompt, idempotency_key=idempotency_key),
+        )
+
+    @server.tool(name="incident.attempt")
+    def incident_attempt(incident_id: str, action: str) -> dict[str, Any]:
+        """Record a proposed fix as not tested. A person must confirm any observed outcome.
+
+        Does not perform the action or claim it worked. The attempt is shared with the team.
+        """
+        return {
+            "incident": incidents.add_attempt(
+                incident_actor(), incident_id, FixAttemptInput(action=action)
+            )
+        }
+
+    @server.tool(name="incident.next_steps")
+    def incident_next_steps(incident_id: str, idempotency_key: str | None = None) -> dict[str, Any]:
+        """Suggest a few evidence-backed checks, considering prior attempts and their outcomes.
+
+        Suggestions remain untested until a person records results. Saved in shared ticket chat.
+        """
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Suggest next steps for this incident.",
+                purpose="next_steps",
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    @server.tool(name="incident.compare_fix")
+    def incident_compare_fix(
+        incident_id: str, related_incident_id: str, idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """Compare one AI-reviewed related ticket's fix against current evidence before reuse.
+
+        Highlights differences, recurrence risks, missing evidence, and verification checks.
+        Does not apply a fix or confirm recovery. Saved in shared ticket chat.
+        """
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Compare this earlier fix.",
+                purpose="compare_fix",
+                related_incident_id=related_incident_id,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    @server.tool(name="incident.catch_up")
+    def incident_catch_up(incident_id: str, idempotency_key: str | None = None) -> dict[str, Any]:
+        """Create a shared, cited incident handoff: facts, hypotheses, attempted checks, and next steps."""
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot ask the incident AI", 403)
+        return IncidentAssistant(incidents, get_incident_provider()).chat(
+            identity,
+            incident_id,
+            IncidentChatInput(
+                prompt="Catch me up on this incident.",
+                purpose="catch_up",
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    @server.tool(name="incident.related")
+    def incident_related(incident_id: str) -> dict[str, Any]:
+        """Review similar open and resolved tickets, earlier fixes, and possible recurrence risks."""
+        identity = incident_actor()
+        if not identity["can_write"]:
+            raise MemoryError("Viewer identities cannot start an AI review", 403)
+        return IncidentInsights(incidents, get_incident_provider()).check_related(
+            identity, incident_id
+        )
 
     return server

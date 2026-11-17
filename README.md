@@ -12,6 +12,20 @@ Vercel GitHub secrets and the application's runtime environment once using the
 [Vercel deployment guide](docs/vercel.md). The Vercel runtime stores chats,
 identities, wiki state, and memories in PostgreSQL so they survive redeployments.
 
+## Live software incidents
+
+Open **Incidents** in the workspace header, or visit `/incidents`, for a separate software incident mode. Use your existing browser identity or join with your name. Open an incident with its affected service, severity, owner, and initial impact, then contribute updates, hypotheses, evidence links, and actions to its live timeline.
+
+Every incident also has a **Shared ticket AI** conversation. Ask for diagnostic checks, discuss findings, and let another teammate continue the same conversation. Prompts and replies retain their authorship and persist with the ticket. The assistant uses that ticket's details, recent evidence, and previous completed exchanges; private workspace chats and other incidents' raw conversations stay outside its context. The existing configured model powers the conversation, with local Ollama as the default.
+
+Use **Catch me up** to add a shared recap of current impact, confirmed facts, hypotheses, ruled-out ideas, attempted checks, and next steps without losing a drafted question. New tickets automatically check for similar open and resolved incidents in the background. **Similar tickets** shows earlier fixes, related investigations, verification checks, and warnings when an earlier ticket has reopened or changed. Reviewed related-ticket summaries can inform the assistant; other tickets' raw chats remain excluded.
+
+Choose **Suggest next steps** for evidence-backed checks that consider earlier attempts and their outcomes. Record actions under **Fix attempts** as not tested, worked, failed, or helped temporarily, with a result for tested outcomes. **Compare this fix** on an AI-reviewed similar ticket explains what matches, what differs, and what to verify before reuse. Suggestions and comparisons stay in the shared conversation; people confirm what actually happened.
+
+People confirm status changes, review hypotheses with a rationale, and resolve incidents with a root cause and resolution. Reopening preserves the earlier resolution in the timeline. AI agents use existing bearer credentials with the incident HTTP API or the MCP tools `incident.list`, `incident.get`, `incident.create`, `incident.update`, `incident.chat`, `incident.catch_up`, `incident.related`, `incident.next_steps`, `incident.compare_fix`, and `incident.attempt`; they can contribute but cannot confirm human decisions or tested fix outcomes. Summaries cite original incident updates.
+
+Incidents are shared with all joined members and configured integration identities in this local team workspace. They persist separately in `data/incidents.json`, even when the memory backend uses PostgreSQL. Existing memory backup/restore commands do not include this file; preserve it separately while the server is stopped. See [the incident guide](docs/incidents.md) for the workflow, integration examples, and storage boundary.
+
 ## Internal documentation platform
 
 The engineering handbook is a separate, searchable site with architecture, operations, generated HTTP/MCP/schema references, a source map, changelog, and a prioritized **20-item backlog** (6 P0, 8 P1, 6 P2).
