@@ -246,6 +246,10 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
     def dashboard():
         return FileResponse(static / "index.html")
 
+    @app.get("/marketplace")
+    def marketplace_page():
+        return FileResponse(static / "marketplace.html")
+
     @app.get("/incidents")
     def incident_page():
         return FileResponse(static / "incidents.html")

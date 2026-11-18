@@ -448,6 +448,9 @@ libraryElement("view-library").addEventListener("click", () =>
 libraryElement("view-workspace").addEventListener("click", () =>
   showLibrary(false),
 );
+if (new URLSearchParams(window.location.search).get("view") === "library") {
+  showLibrary(true);
+}
 function openFolderForm(id = "") {
   folderEditing = id;
   const folder = libraryCollections.find((item) => item.id === id);

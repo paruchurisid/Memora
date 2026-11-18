@@ -4,6 +4,10 @@ Memora is a local-first team workspace with independent AI chats and one live sh
 
 Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
 
+## Product marketplace
+
+Visit `/marketplace` to browse Folderization, Nick’s Testing, Slack Bot, and Telegram Bot. The Folderization and incident listings open their workspace experiences; the messaging listings include worker startup commands.
+
 ## Automatic Vercel deployments
 
 The application deploys through GitHub Actions after all checks pass: `main`

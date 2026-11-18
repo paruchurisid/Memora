@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore Memora's suite of AI-powered collaboration products."
+    />
+    <title>Marketplace — Memora</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/shared-app.css" />
+    <link rel="stylesheet" href="/assets/marketplace.css" />
+  </head>
+  <body class="marketplace-page">
+    <header class="topbar marketplace-topbar">
+      <a class="brand" href="/" aria-label="Memora workspace">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        memora
+      </a>
+      <div class="topbar-center">
+        <span class="eyebrow">PRODUCT SUITE</span>
+        <strong>One shared context. More ways to use it.</strong>
+      </div>
+      <a class="quiet-button marketplace-current" href="/marketplace" aria-current="page">
+        Marketplace
+      </a>
+      <a class="quiet-button" href="/">Workspace</a>
+    </header>
+
+    <main class="marketplace-shell">
+      <section class="marketplace-hero" aria-labelledby="marketplace-title">
+        <div class="marketplace-hero-copy">
+          <span class="eyebrow">THE MEMORA MARKETPLACE</span>
+          <h1 id="marketplace-title">
+            Find the right tool<br />
+            <span>for the work ahead.</span>
+          </h1>
+          <p>
+            Explore focused products for organizing team knowledge, responding
+            to incidents, and bringing Memora into the conversations you already
+            have.
+          </p>
+          <div class="marketplace-hero-actions">
+            <a class="marketplace-button marketplace-button-primary" href="#products">
+              Explore products <span aria-hidden="true">↓</span>
+            </a>
+            <a class="marketplace-button marketplace-button-light" href="/">
+              Open workspace
+            </a>
+          </div>
+          <div class="marketplace-hero-note">
+            <span class="hero-note-mark" aria-hidden="true">M</span>
+            <span>
+              <strong>One connected workspace</strong>
+              <small>Built around the context your team shares.</small>
+            </span>
+          </div>
+        </div>
+        <div class="marketplace-hero-art" aria-hidden="true">
+          <div class="orbit orbit-one"></div>
+          <div class="orbit orbit-two"></div>
+          <div class="orbit-center">
+            <span class="orbit-center-mark">M</span>
+            <span>MEMORA</span>
+          </div>
+          <div class="orbit-product orbit-folder">
+            <span class="orbit-icon">▱</span><span>Folderization</span>
+          </div>
+          <div class="orbit-product orbit-incidents">
+            <span class="orbit-icon">✳</span><span>Incident AI</span>
+          </div>
+          <div class="orbit-product orbit-slack">
+            <span class="orbit-icon">#</span><span>Slack Bot</span>
+          </div>
+          <div class="orbit-product orbit-telegram">
+            <span class="orbit-icon">➤</span><span>Telegram</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="products" class="marketplace-products" aria-labelledby="products-title">
+        <div class="marketplace-section-heading">
+          <div>
+            <span class="eyebrow">BUILT FOR TEAMS</span>
+            <h2 id="products-title">Explore Memora products</h2>
+            <p>
+              Choose a product to see how it fits your workflow. Open the
+              workspace experiences directly or review the messaging products.
+            </p>
+          </div>
+          <div class="marketplace-total" aria-hidden="true">
+            <strong>04</strong><span>products<br />to explore</span>
+          </div>
+        </div>
+
+        <div class="marketplace-controls">
+          <label class="marketplace-search">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="visually-hidden">Search products</span>
+            <input
+              id="product-search"
+              type="search"
+              placeholder="Search products or workflows"
+              autocomplete="off"
+            />
+            <kbd>/</kbd>
+          </label>
+          <nav class="marketplace-filters" aria-label="Filter products">
+            <button type="button" data-filter="all" aria-pressed="true">All products</button>
+            <button type="button" data-filter="organization" aria-pressed="false">Knowledge</button>
+            <button type="button" data-filter="incidents" aria-pressed="false">Incident response</button>
+            <button type="button" data-filter="messaging" aria-pressed="false">Messaging</button>
+          </nav>
+        </div>
+        <p id="product-count" class="product-count" role="status" aria-live="polite">
+          Showing 4 products
+        </p>
+
+        <div id="product-grid" class="product-grid">
+          <article
+            class="product-card product-folderization"
+            data-category="organization"
+            data-search="folderization google drive conversations transcripts notes nested folders organization knowledge brian"
+          >
+            <div class="product-card-top">
+              <span class="product-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <path d="M7.5 14.5h13l4 4h16v18h-33z" />
+                  <path d="M7.5 14.5v-4h13l4 4" />
+                  <path d="M15 24h18M15 29h13" />
+                </svg>
+              </span>
+              <span class="product-status">Workspace product</span>
+            </div>
+            <div class="product-card-copy">
+              <span class="product-category">KNOWLEDGE ORGANIZATION</span>
+              <h3>Folderization</h3>
+              <p>
+                Give conversations and notes a home. Build private or shared
+                project folders, nest work by topic, and find the original
+                context when you need it.
+              </p>
+            </div>
+            <div class="product-card-tags">
+              <span>Project folders</span><span>Searchable context</span>
+            </div>
+            <button class="product-open" type="button" data-product="folderization">
+              Explore product <span aria-hidden="true">↗</span>
+            </button>
+          </article>
+
+          <article
+            class="product-card product-incidents"
+            data-category="incidents"
+            data-search="nick testing incident ticket incident response ai catch me up similar tickets fix attempts next steps"
+          >
+            <div class="product-card-top">
+              <span class="product-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <path d="M24 7.5v8M24 32.5v8M7.5 24h8M32.5 24h8" />
+                  <path d="m12.3 12.3 5.7 5.7m12 12 5.7 5.7m0-23.4L30 18m-12 12-5.7 5.7" />
+                  <circle cx="24" cy="24" r="8.5" />
+                  <path d="M24 20v5m0 3.5h.02" />
+                </svg>
+              </span>
+              <span class="product-status">Workspace product</span>
+            </div>
+            <div class="product-card-copy">
+              <span class="product-category">INCIDENT RESPONSE</span>
+              <h3>Nick’s Testing</h3>
+              <p>
+                Bring a team around each incident with a shared timeline,
+                evidence, ticket-specific AI, related investigations, and
+                tracked fix attempts.
+              </p>
+            </div>
+            <div class="product-card-tags">
+              <span>Shared ticket AI</span><span>Guided recovery</span>
+            </div>
+            <button class="product-open" type="button" data-product="incidents">
+              Explore product <span aria-hidden="true">↗</span>
+            </button>
+          </article>
+
+          <article
+            class="product-card product-slack"
+            data-category="messaging"
+            data-search="slack bot shared notes answers assistant source links workspace"
+          >
+            <div class="product-card-top">
+              <span class="product-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <path d="M18 8v20m0-20a3.5 3.5 0 1 0-3.5 3.5H28" />
+                  <path d="M30 8v20m0-20a3.5 3.5 0 1 1 3.5 3.5H20" />
+                  <path d="M40 18H20m20 0a3.5 3.5 0 1 0-3.5 3.5V34" />
+                  <path d="M40 30H20m20 0a3.5 3.5 0 1 1-3.5-3.5V14" />
+                </svg>
+              </span>
+              <span class="product-status product-status-integration">Messaging integration</span>
+            </div>
+            <div class="product-card-copy">
+              <span class="product-category">SLACK ASSISTANT</span>
+              <h3>Slack Bot</h3>
+              <p>
+                Ask Memora from Slack for concise answers grounded in shared
+                team notes. Choose when a question and answer should become
+                part of the workspace.
+              </p>
+            </div>
+            <div class="product-card-tags">
+              <span>Source-linked answers</span><span>Explicit sharing</span>
+            </div>
+            <button class="product-open" type="button" data-product="slack">
+              Explore product <span aria-hidden="true">↗</span>
+            </button>
+          </article>
+
+          <article
+            class="product-card product-telegram"
+            data-category="messaging"
+            data-search="telegram bot notifications digest summary local ai chat"
+          >
+            <div class="product-card-top">
+              <span class="product-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <path d="m7 22 32-13-8 31-9-12-8 6 1.5-11z" />
+                  <path d="m15.5 23 15-9-9 14" />
+                </svg>
+              </span>
+              <span class="product-status product-status-integration">Messaging integration</span>
+            </div>
+            <div class="product-card-copy">
+              <span class="product-category">TEAM COMPANION</span>
+              <h3>Telegram Bot</h3>
+              <p>
+                Keep up with new shared ideas through lightweight notifications,
+                on-demand summaries, and a private chat with the local model.
+              </p>
+            </div>
+            <div class="product-card-tags">
+              <span>Team digests</span><span>Private AI chat</span>
+            </div>
+            <button class="product-open" type="button" data-product="telegram">
+              Explore product <span aria-hidden="true">↗</span>
+            </button>
+          </article>
+        </div>
+
+        <div id="product-empty" class="product-empty" hidden>
+          <span aria-hidden="true">⌕</span>
+          <strong>No matching products</strong>
+          <p>Try another search or choose a different category.</p>
+        </div>
+      </section>
+
+      <section class="marketplace-footnote" aria-label="Memora shared context">
+        <span class="footnote-mark" aria-hidden="true">M</span>
+        <div>
+          <span class="eyebrow">THE MEMORA DIFFERENCE</span>
+          <h2>Every product starts with shared context.</h2>
+          <p>
+            Keep useful knowledge connected as your team moves between
+            conversations, projects, and tools.
+          </p>
+        </div>
+        <a class="marketplace-button marketplace-button-dark" href="/">
+          Visit your workspace <span aria-hidden="true">↗</span>
+        </a>
+      </section>
+    </main>
+
+    <dialog id="product-dialog" class="product-dialog" aria-labelledby="detail-title">
+      <button
+        id="detail-close"
+        class="dialog-close"
+        type="button"
+        aria-label="Close product details"
+      >
+        ×
+      </button>
+      <div id="product-detail"></div>
+      <div class="product-dialog-actions">
+        <a id="product-launch" class="marketplace-button marketplace-button-primary" hidden></a>
+        <button id="detail-done" class="marketplace-button marketplace-button-light" type="button">
+          Back to products
+        </button>
+      </div>
+    </dialog>
+    <script type="module" src="/assets/marketplace.js"></script>
+  </body>
+</html>
