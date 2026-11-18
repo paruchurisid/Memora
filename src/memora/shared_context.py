@@ -18,9 +18,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .conversation_library import TOPICS, archive, text_field
+from .library_features import LibraryFeatures
 
 
-class SharedContext:
+class SharedContext(LibraryFeatures):
     def __init__(self, path=None):
         self.lock = threading.Lock()
         self.active_chats = set()
@@ -97,7 +98,9 @@ class SharedContext:
 
     @staticmethod
     def _folder_visible(folder, owned):
-        return folder.get("visibility", "team") == "team" or folder.get("owner") in owned
+        return not folder.get("deleted_at") and (
+            folder.get("visibility", "team") == "team" or folder.get("owner") in owned
+        )
 
     def library_collections(self, owned=None):
         owned = owned or []
@@ -110,11 +113,11 @@ class SharedContext:
                     "parent_id": collection.get("parent_id", ""),
                     "visibility": collection.get("visibility", "team"),
                     "can_edit": True,
+                    "can_trash": collection.get("owner") in owned or not collection.get("owner"),
                     "conversation_count": sum(
                         1
                         for record_id in collection["record_ids"]
-                        if self.state["library"].get(record_id, {}).get("visibility") == "team"
-                        or self.state["library"].get(record_id, {}).get("owner") in owned
+                        if self._record_visible(self.state["library"].get(record_id), owned)
                     ),
                 }
                 for collection_id, collection in self.state["collections"].items()
@@ -126,7 +129,7 @@ class SharedContext:
             visible = [
                 record
                 for record in self.state["library"].values()
-                if record["owner"] in owned or record["visibility"] == "team"
+                if self._record_visible(record, owned)
             ]
             return {
                 "projects": sorted(
@@ -144,7 +147,7 @@ class SharedContext:
         candidates = defaults + [
             record[field]
             for record in self.state["library"].values()
-            if record["owner"] in owned or record["visibility"] == "team"
+            if self._record_visible(record, owned)
         ]
         return next((name for name in candidates if name.casefold() == value.casefold()), value)
 
@@ -158,7 +161,7 @@ class SharedContext:
         note_id = text_field(body, "note_id", 80)
         with self.lock:
             record = self.state["library"].get(record_id)
-            if record is None or (record["owner"] not in owned and record["visibility"] != "team"):
+            if not self._record_visible(record, owned):
                 return False
             notes = record.setdefault("notes", [])
             now = time.time()
@@ -173,6 +176,7 @@ class SharedContext:
                         "updated_at": now,
                     }
                 )
+                self._revision(notes[-1], notes[-1]["author"], ("content",))
             else:
                 note = next(
                     (note for note in notes if note["id"] == note_id and note["owner"] in owned),
@@ -181,9 +185,16 @@ class SharedContext:
                 if note is None:
                     return False
                 if action == "delete":
+                    note["deleted_at"] = now
+                    record.setdefault("note_trash", []).append(note)
                     notes.remove(note)
                 else:
+                    if not note.get("history"):
+                        self._revision(note, note["author"], ("content",))
                     note.update(content=content, updated_at=now)
+                    self._revision(
+                        note, self.state["participants"][participant]["name"], ("content",)
+                    )
             record["updated_at"] = now
             self.state["revision"] += 1
             self._save_locked()
@@ -270,7 +281,7 @@ class SharedContext:
                 return True
             record = self.state["library"].get(record_id)
             # Even an owner must explicitly share an archive before contributing it.
-            if record is None or (record["visibility"] != "team" and record["owner"] not in owned):
+            if not self._record_visible(record, owned):
                 return False
             if collection.get("visibility", "team") == "team" and record["visibility"] != "team":
                 return False
@@ -289,7 +300,7 @@ class SharedContext:
     def library_list(self, owned, query=""):
         with self.lock:
             records = [
-                {key: copy.deepcopy(value) for key, value in record.items() if key != "turns"}
+                {key: value for key, value in self._public_record(record).items() if key != "turns"}
                 | {"exchange_count": len(record["turns"]), "can_edit": record["owner"] in owned}
                 | {
                     "collection_ids": [
@@ -300,20 +311,61 @@ class SharedContext:
                     ]
                 }
                 for record in self.state["library"].values()
-                if record["owner"] in owned or record["visibility"] == "team"
+                if self._record_visible(record, owned)
                 if not query
-                or query.casefold() in json.dumps(record, ensure_ascii=False).casefold()
+                or query.casefold()
+                in json.dumps(self._public_record(record), ensure_ascii=False).casefold()
             ]
         return sorted(records, key=lambda record: record["updated_at"], reverse=True)
+
+    def library_move(self, body, owned):
+        record_ids = body.get("record_ids")
+        destination = text_field(body, "destination_id", 80)
+        if (
+            not isinstance(record_ids, list)
+            or not 1 <= len(record_ids) <= 100
+            or any(not isinstance(key, str) or not key or len(key) > 80 for key in record_ids)
+        ):
+            raise ValueError("Select between 1 and 100 valid items to move")
+        record_ids = list(dict.fromkeys(record_ids))
+        with self.lock:
+            folder = self.state["collections"].get(destination) if destination else None
+            if destination and (folder is None or not self._folder_visible(folder, owned)):
+                return False
+            records = [self.state["library"].get(key) for key in record_ids]
+            if any(not self._record_visible(record, owned) for record in records):
+                return False
+            if (
+                folder
+                and folder.get("visibility", "team") == "team"
+                and any(record["visibility"] != "team" for record in records)
+            ):
+                raise ValueError(
+                    "Share private items explicitly before moving them into a team folder, or choose a private folder"
+                )
+            # Validate the entire selection before changing any placement.
+            for current in self.state["collections"].values():
+                if self._folder_visible(current, owned):
+                    current["record_ids"] = [
+                        key for key in current["record_ids"] if key not in record_ids
+                    ]
+            if folder:
+                folder["record_ids"].extend(record_ids)
+            for record in records:
+                record["updated_at"] = time.time()
+            self.state["revision"] += 1
+            self._save_locked()
+            return True
 
     def library_read(self, record_id, owned):
         with self.lock:
             record = self.state["library"].get(record_id)
-            if record is None or (record["owner"] not in owned and record["visibility"] != "team"):
+            if not self._record_visible(record, owned):
                 return None
-            return copy.deepcopy(record) | {
+            return self._public_record(record) | {
                 "notes": [
-                    copy.deepcopy(note) | {"can_edit": note["owner"] in owned}
+                    {key: copy.deepcopy(value) for key, value in note.items() if key != "history"}
+                    | {"can_edit": note["owner"] in owned}
                     for note in record.get("notes", [])
                 ],
                 "can_edit": record["owner"] in owned,
@@ -351,9 +403,10 @@ class SharedContext:
                         field, record[field], owned or [participant]
                     )
                 self.state["library"][record["id"]] = record
+                self._record_revision(record, record["author"])
                 self.state["revision"] += 1
                 self._save_locked()
-                return copy.deepcopy(record)
+                return self._public_record(record)
         with self.lock:
             turns = copy.deepcopy(self.state["memory"].get(participant, []))
             transcript = text_field(body, "transcript", 100000)
@@ -418,14 +471,15 @@ class SharedContext:
                     field, record[field], owned or [participant]
                 )
             self.state["library"][record["id"]] = record
+            self._record_revision(record, record["author"])
             self.state["revision"] += 1
             self._save_locked()
-            return copy.deepcopy(record)
+            return self._public_record(record)
 
     def library_edit(self, record_id, body, owned):
         with self.lock:
             record = self.state["library"].get(record_id)
-            if record is None or record["owner"] not in owned:
+            if not self._record_visible(record, owned) or record["owner"] not in owned:
                 return None
             updates = {}
             if "content" in body:
@@ -454,6 +508,8 @@ class SharedContext:
                 if body["visibility"] not in ("private", "team"):
                     raise ValueError("Visibility must be private or team")
                 updates["visibility"] = body["visibility"]
+            if not record.get("history"):
+                self._record_revision(record, record["author"])
             record.update(updates)
             if record["visibility"] == "private":
                 for collection in self.state["collections"].values():
@@ -463,9 +519,11 @@ class SharedContext:
                     ):
                         collection["record_ids"].remove(record_id)
             record["updated_at"] = time.time()
+            if any(key != "visibility" for key in updates):
+                self._record_revision(record, record["author"])
             self.state["revision"] += 1
             self._save_locked()
-            return copy.deepcopy(record)
+            return self._public_record(record)
 
     @staticmethod
     def _session_key(token):

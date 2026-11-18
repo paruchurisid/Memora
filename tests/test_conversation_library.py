@@ -6,6 +6,43 @@ from memora.api import create_app
 from memora.shared_context import SharedContext
 
 
+def test_bulk_moves_are_atomic_private_and_support_unfiled_home(service, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "")
+    app = create_app(service)
+    a, b, anonymous = (TestClient(app) for _ in range(3))
+    root = "/shared-context/api/library"
+    aid = a.post("/shared-context/api/join", json={"name": "Alice"}).json()["user"]
+    b.post("/shared-context/api/join", json={"name": "Bob"})
+    first = a.post(root, json={"transcript": "Source A"}).json()["record"]
+    second = a.post(root, json={"kind": "note", "content": "Source B"}).json()["record"]
+    hidden = b.post(root, json={"transcript": "Bob's private source"}).json()["record"]
+    private = a.post(
+        root + "/collections", json={"name": "Destination", "visibility": "private"}
+    ).json()["collection_id"]
+    team = a.post(root + "/collections", json={"name": "Team"}).json()["collection_id"]
+    body = {"record_ids": [first["id"], second["id"]], "destination_id": private}
+    assert anonymous.post(root + "/move", json=body).status_code == 401
+    assert a.post(root + "/move", json=body | {"destination_id": team}).status_code == 422
+    assert (
+        a.post(root + "/move", json=body | {"record_ids": [first["id"], hidden["id"]]}).status_code
+        == 404
+    )
+    assert all(not item["collection_ids"] for item in a.get(root).json()["records"])
+    assert a.post(root + "/move", json=body).status_code == 200
+    for item in a.get(root).json()["records"]:
+        assert item["collection_ids"] == [private]
+        assert item["visibility"] == "private"
+    assert all(item["id"] != private for item in b.get(root).json()["collections"])
+    restored = SharedContext(app.state.shared_context.path)
+    assert restored.library_read(first["id"], [aid])["collection_ids"] == [private]
+    assert a.post(root + "/move", json={"record_ids": [], "destination_id": ""}).status_code == 422
+    assert a.post(root + "/move", json=body | {"destination_id": "unknown"}).status_code == 404
+    assert a.get(f"{root}/{first['id']}").json()["record"]["collection_ids"] == [private]
+    assert a.post(root + "/move", json=body | {"destination_id": ""}).status_code == 200
+    assert all(not item["collection_ids"] for item in a.get(root).json()["records"])
+    assert a.get(f"{root}/{first['id']}").json()["record"]["turns"] == first["turns"]
+
+
 def test_standalone_notes_are_private_editable_searchable_and_never_summarized(
     service, monkeypatch
 ):

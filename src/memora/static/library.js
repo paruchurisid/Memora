@@ -25,6 +25,70 @@ let libraryRecords = [],
   libraryImport = false,
   folderEditing = "",
   libraryRequest = 0;
+let libraryBookmarks = [];
+let browseAllItems = false,
+  visibleRecordIds = [],
+  pendingMoveIds = [];
+const selectedRecordIds = new Set();
+function updateSelectionToolbar() {
+  libraryElement("library-selected-count").textContent =
+    `${selectedRecordIds.size} selected`;
+  libraryElement("move-selected-items").disabled = !selectedRecordIds.size;
+  libraryElement("clear-selected-items").disabled = !selectedRecordIds.size;
+  const master = libraryElement("select-visible-items");
+  const selectedVisible = visibleRecordIds.filter((id) =>
+    selectedRecordIds.has(id),
+  ).length;
+  master.checked = Boolean(
+    visibleRecordIds.length && selectedVisible === visibleRecordIds.length,
+  );
+  master.indeterminate =
+    selectedVisible > 0 && selectedVisible < visibleRecordIds.length;
+  master.disabled = !visibleRecordIds.length;
+}
+function navigateFolder(id, all = false) {
+  selectedCollection = id;
+  browseAllItems = all;
+  librarySelection = null;
+  selectedRecordIds.clear();
+  libraryElement("library-detail").textContent =
+    "Select a chat or note to read it.";
+  renderCollections();
+  renderLibrary();
+}
+async function moveLibraryItems(ids, destination) {
+  await libraryApi("/move", { record_ids: ids, destination_id: destination });
+  selectedRecordIds.clear();
+  librarySelection = null;
+  await refreshLibrary();
+  libraryStatus(
+    `Moved ${ids.length} item${ids.length === 1 ? "" : "s"} to ${destination ? folderPath(destination) : "Home (no folder)"}.`,
+  );
+}
+function openMoveDialog(ids) {
+  pendingMoveIds = [...new Set(ids)];
+  const records = libraryRecords.filter((record) =>
+    pendingMoveIds.includes(record.id),
+  );
+  const hasPrivate = records.some((record) => record.visibility === "private");
+  libraryElement("move-items-title").textContent =
+    pendingMoveIds.length === 1
+      ? `Move “${records[0]?.title || "item"}”`
+      : `Move ${pendingMoveIds.length} items`;
+  libraryElement("move-items-description").textContent = hasPrivate
+    ? "Private items can move into private folders. Share them explicitly first to use a team folder."
+    : "Choose the new location. Existing folder placements you can access will be replaced.";
+  libraryElement("move-items-destination").innerHTML =
+    '<option value="">Home (no folder)</option>' +
+    libraryCollections
+      .map(
+        (folder) =>
+          `<option value="${escapeLibrary(folder.id)}" ${hasPrivate && folder.visibility !== "private" ? "disabled" : ""}>${escapeLibrary(folderPath(folder.id))} · ${folder.visibility === "private" ? "Private" : "Team"}</option>`,
+      )
+      .join("");
+  libraryElement("move-items-error").textContent = "";
+  libraryElement("move-items-dialog").showModal();
+}
 function organizationPicker(prefix, field, value = "") {
   const names = [
     ...new Set([
@@ -140,18 +204,20 @@ function renderCollections() {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(
         (folder) =>
-          `<li><button class="collection-card" data-collection="${escapeLibrary(folder.id)}" aria-pressed="${selectedCollection === folder.id}"><strong>▱ ${escapeLibrary(folder.name)}</strong><span>${folder.conversation_count} items · ${folder.visibility === "private" ? "Private" : "Team"} · ${escapeLibrary(folder.author)}</span></button>${tree(folder.id, new Set([...seen, folder.id]))}</li>`,
+          `<li><button class="collection-card" data-collection="${escapeLibrary(folder.id)}" data-drop-folder="${escapeLibrary(folder.id)}" data-drag-folder="${escapeLibrary(folder.id)}" draggable="true" aria-pressed="${selectedCollection === folder.id}"><strong>▱ ${escapeLibrary(folder.name)}</strong><span>${folder.conversation_count} items · ${folder.visibility === "private" ? "Private" : "Team"}</span></button>${tree(folder.id, new Set([...seen, folder.id]))}</li>`,
       )
       .join("")}</ul>`;
   libraryElement("library-collections").innerHTML =
-    `<button class="collection-card" data-collection="" aria-pressed="${!selectedCollection}"><strong>All conversations & notes</strong><span>Shared items and your private items</span></button>` +
+    `<button class="collection-card" data-collection="" data-drop-folder="" aria-pressed="${!selectedCollection && !browseAllItems}"><strong>Home</strong><span>Top-level folders and unfiled items</span></button><button class="collection-card" data-browse-all aria-pressed="${browseAllItems}"><strong>All items</strong><span>Every accessible chat and note</span></button>` +
     tree();
   const active = libraryCollections.find(
     (collection) => collection.id === selectedCollection,
   );
   libraryElement("collection-context").textContent = active
     ? `${folderPath(active.id)} · ${active.visibility === "private" ? "Private folder" : "Team folder — only explicitly shared items"}. Chats and notes keep their own authors.`
-    : "All accessible chats and standalone notes.";
+    : browseAllItems
+      ? "All accessible items, with their current folder locations."
+      : "Home · Items placed in folders appear inside those folders. Drag an item onto a folder or choose Move to.";
   const ancestors = [];
   let cursor = active;
   while (cursor) {
@@ -161,7 +227,7 @@ function renderCollections() {
     );
   }
   libraryElement("folder-breadcrumbs").innerHTML =
-    `<button class="quiet-button" data-folder-path="">All items</button>` +
+    `<button class="quiet-button" data-folder-path="" data-drop-folder="">Home</button>` +
     ancestors
       .map(
         (folder) =>
@@ -169,6 +235,17 @@ function renderCollections() {
       )
       .join("");
   libraryElement("folder-edit").hidden = !active;
+  libraryElement("folder-overview-disclosure").hidden = !active;
+  document.dispatchEvent(
+    new CustomEvent("library:state", {
+      detail: {
+        records: libraryRecords,
+        collections: libraryCollections,
+        selectedCollection,
+        bookmarks: libraryBookmarks,
+      },
+    }),
+  );
 }
 function renderLibrary() {
   const project = libraryElement("library-project").value,
@@ -176,8 +253,11 @@ function renderLibrary() {
     scope = libraryElement("library-scope").value;
   const records = libraryRecords.filter(
     (record) =>
-      (!selectedCollection ||
-        (record.collection_ids || []).includes(selectedCollection)) &&
+      (browseAllItems ||
+        libraryElement("library-search").value.trim() ||
+        (selectedCollection
+          ? (record.collection_ids || []).includes(selectedCollection)
+          : !(record.collection_ids || []).length)) &&
       (!project || record.project === project) &&
       (!category || record.category === category) &&
       (!scope ||
@@ -185,16 +265,42 @@ function renderLibrary() {
   );
   if (libraryElement("library-sort").value === "title")
     records.sort((a, b) => a.title.localeCompare(b.title));
+  visibleRecordIds = records.map((record) => record.id);
+  const search = libraryElement("library-search")
+    .value.trim()
+    .toLocaleLowerCase();
+  const folders =
+    browseAllItems && !search
+      ? []
+      : libraryCollections
+          .filter((folder) =>
+            search
+              ? folder.name.toLocaleLowerCase().includes(search)
+              : (folder.parent_id || "") === selectedCollection,
+          )
+          .sort((a, b) => a.name.localeCompare(b.name));
+  const folderRows = folders
+    .map(
+      (folder) =>
+        `<tr class="drive-folder-row" draggable="true" data-drag-folder="${escapeLibrary(folder.id)}" data-drop-folder="${escapeLibrary(folder.id)}"><td></td><td><button class="drive-name" data-collection="${escapeLibrary(folder.id)}"><span class="drive-icon">▱</span>${escapeLibrary(folder.name)}</button><small>Folder · ${folder.conversation_count} items</small></td><td>${escapeLibrary(folder.author)}</td><td>${escapeLibrary(folder.parent_id ? folderPath(folder.parent_id) : "Home")}</td><td>${folder.visibility === "private" ? "Private" : "Team"}</td><td><button class="quiet-button" data-edit-folder="${escapeLibrary(folder.id)}">Rename / move</button></td></tr>`,
+    )
+    .join("");
+  const itemRows = records
+    .map(
+      (record) =>
+        `<tr class="drive-item-row ${record.kind === "note" ? "note-user" : ""} ${librarySelection === record.id ? "is-selected" : ""}" draggable="true" data-drag-record="${escapeLibrary(record.id)}"><td><input type="checkbox" data-select-record="${escapeLibrary(record.id)}" aria-label="Select ${escapeLibrary(record.title)}" ${selectedRecordIds.has(record.id) ? "checked" : ""} /></td><td><button class="drive-name" data-archive="${escapeLibrary(record.id)}"><span class="drive-icon">${record.kind === "note" ? "▤" : "▣"}</span>${escapeLibrary(record.title)}</button><small>${record.kind === "note" ? "Standalone note" : "Chat"} · ${escapeLibrary(record.category)}</small></td><td>${escapeLibrary(record.author)}</td><td>${escapeLibrary((record.collection_ids || []).map(folderPath).join(", ") || "Home")}</td><td><span>${record.visibility === "private" ? "Private" : "Team"}</span><small>${escapeLibrary(new Date(record.updated_at * 1000).toLocaleDateString())}</small></td><td><button class="quiet-button" data-move-record="${escapeLibrary(record.id)}">Move to…</button></td></tr>`,
+    )
+    .join("");
   libraryElement("library-records").innerHTML =
-    records
-      .map(
-        (record) =>
-          `<button class="library-card ${record.kind === "note" ? "note-user" : ""} ${librarySelection === record.id ? "is-selected" : ""}" data-archive="${escapeLibrary(record.id)}"><span class="library-card-meta">${record.kind === "note" ? "Standalone note" : "Chat"} · ${escapeLibrary(record.project)} · ${escapeLibrary(record.category)}</span><strong>${escapeLibrary(record.title)}</strong><span class="library-preview">${escapeLibrary(record.summary)}</span><span>${escapeLibrary(record.author)} · ${escapeLibrary(record.source)}${record.kind === "note" ? "" : ` · ${record.exchange_count} exchange${record.exchange_count === 1 ? "" : "s"}`}</span><span>${record.visibility === "private" ? "Private · only you" : "Shared with team"} · ${escapeLibrary(new Date(record.updated_at * 1000).toLocaleDateString())}</span>${record.tags.length ? `<span>${record.tags.map((tag) => `#${escapeLibrary(tag)}`).join(" ")}</span>` : ""}</button>`,
-      )
-      .join("") ||
-    (selectedCollection
-      ? '<div class="library-empty"><h2>No matching items in this folder</h2><p>Open All conversations &amp; notes, choose an item, and add or move it to this folder. New notes save directly into a selected private folder. Clear search or filters to see existing items.</p></div>'
-      : '<div class="library-empty"><h2>No chats or notes here yet</h2><p>Use New note, save a chat, or import a transcript. Try clearing filters if you have already saved items.</p></div>');
+    folderRows || itemRows
+      ? `<table class="drive-table"><thead><tr><th aria-label="Selection"></th><th>Name</th><th>Owner</th><th>Location</th><th>Sharing / modified</th><th>Actions</th></tr></thead><tbody>${folderRows}${itemRows}</tbody></table>`
+      : `<div class="library-empty"><h2>${selectedCollection ? "This folder is empty" : "No unfiled items here"}</h2><p>Drag chats or notes onto a folder, or use All items to find filed items and Move to to rearrange them. Search and filters may hide items.</p></div>`;
+  libraryElement("library-detail").hidden = !librarySelection;
+  libraryElement("library-detail").parentElement.classList.toggle(
+    "is-reading",
+    Boolean(librarySelection),
+  );
+  updateSelectionToolbar();
   libraryStatus(
     `${records.length} accessible item${records.length === 1 ? "" : "s"}`,
   );
@@ -208,7 +314,11 @@ async function refreshLibrary() {
     );
     if (request !== libraryRequest) return;
     libraryRecords = data.records;
+    for (const id of selectedRecordIds)
+      if (!libraryRecords.some((record) => record.id === id))
+        selectedRecordIds.delete(id);
     libraryCollections = data.collections || [];
+    libraryBookmarks = data.bookmarks || [];
     if (data.organization) libraryOrganization = data.organization;
     libraryFilters();
     renderLibrary();
@@ -218,6 +328,7 @@ async function refreshLibrary() {
     if (request !== libraryRequest) return;
     libraryRecords = [];
     libraryCollections = [];
+    libraryBookmarks = [];
     libraryOrganization = { projects: ["Unsorted"], categories: ["General"] };
     selectedCollection = "";
     renderCollections();
@@ -231,6 +342,8 @@ async function refreshLibrary() {
 async function openLibraryRecord(id) {
   librarySelection = id;
   libraryElement("library-detail").textContent = "Loading conversation…";
+  libraryElement("library-detail").hidden = false;
+  libraryElement("library-detail").parentElement.classList.add("is-reading");
   try {
     const { record } = await libraryApi(`/${encodeURIComponent(id)}`);
     if (librarySelection !== id) return;
@@ -285,6 +398,17 @@ async function openLibraryRecord(id) {
     }
     renderCollectionMembership(record);
     renderUserNotes(record);
+    const close = document.createElement("button");
+    close.className = "quiet-button drive-reader-close";
+    close.textContent = "Close preview";
+    close.addEventListener("click", () => {
+      librarySelection = null;
+      renderLibrary();
+    });
+    libraryElement("library-detail").prepend(close);
+    document.dispatchEvent(
+      new CustomEvent("library:record", { detail: record }),
+    );
     renderLibrary();
     if (editable) {
       libraryElement("library-edit").addEventListener(
@@ -392,7 +516,7 @@ function renderUserNotes(record) {
     });
   for (const button of panel.querySelectorAll("[data-delete-note]"))
     button.addEventListener("click", () => {
-      if (window.confirm("Delete your note?"))
+      if (window.confirm("Move your note to trash? You can restore it later."))
         change({ action: "delete", note_id: button.dataset.deleteNote });
     });
 }
@@ -508,12 +632,7 @@ libraryElement("folder-edit").addEventListener("click", () =>
 libraryElement("folder-breadcrumbs").addEventListener("click", (event) => {
   const button = event.target.closest("[data-folder-path]");
   if (!button) return;
-  selectedCollection = button.dataset.folderPath;
-  librarySelection = null;
-  libraryElement("library-detail").textContent =
-    "Select a chat or note from this folder.";
-  renderCollections();
-  renderLibrary();
+  navigateFolder(button.dataset.folderPath);
 });
 libraryElement("collection-create-cancel").addEventListener("click", () => {
   libraryElement("collection-create-form").hidden = true;
@@ -536,6 +655,8 @@ libraryElement("collection-create-form").addEventListener(
         },
       );
       selectedCollection = folderEditing || data.collection_id;
+      browseAllItems = false;
+      selectedRecordIds.clear();
       libraryElement("collection-create-form").reset();
       libraryElement("collection-create-form").hidden = true;
       librarySelection = null;
@@ -550,14 +671,13 @@ libraryElement("collection-create-form").addEventListener(
   },
 );
 libraryElement("library-collections").addEventListener("click", (event) => {
+  if (event.target.closest("[data-browse-all]")) {
+    navigateFolder("", true);
+    return;
+  }
   const button = event.target.closest("[data-collection]");
   if (!button) return;
-  selectedCollection = button.dataset.collection;
-  librarySelection = null;
-  libraryElement("library-detail").textContent =
-    "Select a conversation to read its overview and transcript.";
-  renderCollections();
-  renderLibrary();
+  navigateFolder(button.dataset.collection);
 });
 libraryElement("new-standalone-note").addEventListener("click", async () => {
   libraryElement("standalone-note-form").reset();
@@ -679,8 +799,21 @@ libraryElement("archive-form").addEventListener("submit", async (event) => {
       if (!body.transcript) throw Error("Paste a transcript to import");
     }
     const { record } = await libraryApi("", body);
+    const folder = libraryCollections.find(
+      (item) => item.id === selectedCollection,
+    );
+    if (folder?.visibility === "private") {
+      try {
+        await libraryApi("/move", {
+          record_ids: [record.id],
+          destination_id: folder.id,
+        });
+      } catch {
+        selectedCollection = "";
+      }
+    } else selectedCollection = "";
     libraryElement("archive-dialog").close();
-    selectedCollection = "";
+    browseAllItems = false;
     librarySelection = record.id;
     showLibrary(true);
   } catch (error) {
@@ -691,9 +824,118 @@ libraryElement("archive-form").addEventListener("submit", async (event) => {
   }
 });
 libraryElement("library-records").addEventListener("click", (event) => {
+  const folder = event.target.closest("[data-collection]");
+  if (folder) {
+    navigateFolder(folder.dataset.collection);
+    return;
+  }
+  const edit = event.target.closest("[data-edit-folder]");
+  if (edit) {
+    openFolderForm(edit.dataset.editFolder);
+    return;
+  }
+  const move = event.target.closest("[data-move-record]");
+  if (move) {
+    openMoveDialog([move.dataset.moveRecord]);
+    return;
+  }
   const card = event.target.closest("[data-archive]");
   if (card) openLibraryRecord(card.dataset.archive);
 });
+libraryElement("library-records").addEventListener("change", (event) => {
+  const input = event.target.closest("[data-select-record]");
+  if (!input) return;
+  if (input.checked) selectedRecordIds.add(input.dataset.selectRecord);
+  else selectedRecordIds.delete(input.dataset.selectRecord);
+  input.closest("tr").classList.toggle("is-bulk-selected", input.checked);
+  updateSelectionToolbar();
+});
+libraryElement("select-visible-items").addEventListener("change", (event) => {
+  for (const id of visibleRecordIds) {
+    if (event.target.checked) selectedRecordIds.add(id);
+    else selectedRecordIds.delete(id);
+  }
+  renderLibrary();
+});
+libraryElement("clear-selected-items").addEventListener("click", () => {
+  selectedRecordIds.clear();
+  renderLibrary();
+});
+libraryElement("move-selected-items").addEventListener("click", () =>
+  openMoveDialog([...selectedRecordIds]),
+);
+libraryElement("move-items-cancel").addEventListener("click", () =>
+  libraryElement("move-items-dialog").close(),
+);
+libraryElement("move-items-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  libraryElement("move-items-submit").disabled = true;
+  try {
+    await moveLibraryItems(
+      pendingMoveIds,
+      libraryElement("move-items-destination").value,
+    );
+    libraryElement("move-items-dialog").close();
+  } catch (error) {
+    libraryElement("move-items-error").textContent = error.message;
+  } finally {
+    libraryElement("move-items-submit").disabled = false;
+  }
+});
+libraryElement("conversation-library").addEventListener(
+  "dragstart",
+  (event) => {
+    const source = event.target.closest(
+      "[data-drag-record], [data-drag-folder]",
+    );
+    if (!source || !event.dataTransfer) return;
+    const payload = source.dataset.dragRecord
+      ? {
+          record_ids: selectedRecordIds.has(source.dataset.dragRecord)
+            ? [...selectedRecordIds]
+            : [source.dataset.dragRecord],
+        }
+      : { folder_id: source.dataset.dragFolder };
+    event.dataTransfer.setData("application/x-memora", JSON.stringify(payload));
+    event.dataTransfer.effectAllowed = "move";
+  },
+);
+libraryElement("conversation-library").addEventListener("dragover", (event) => {
+  const target = event.target.closest("[data-drop-folder]");
+  if (!target) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  target.classList.add("is-drag-over");
+});
+libraryElement("conversation-library").addEventListener("dragleave", (event) =>
+  event.target.closest("[data-drop-folder]")?.classList.remove("is-drag-over"),
+);
+libraryElement("conversation-library").addEventListener(
+  "drop",
+  async (event) => {
+    const target = event.target.closest("[data-drop-folder]");
+    if (!target || !event.dataTransfer) return;
+    event.preventDefault();
+    target.classList.remove("is-drag-over");
+    try {
+      const payload = JSON.parse(
+        event.dataTransfer.getData("application/x-memora"),
+      );
+      if (payload.record_ids)
+        await moveLibraryItems(payload.record_ids, target.dataset.dropFolder);
+      else if (payload.folder_id) {
+        await libraryApi(
+          `/collections/${encodeURIComponent(payload.folder_id)}`,
+          { action: "reparent", parent_id: target.dataset.dropFolder },
+        );
+        await refreshLibrary();
+        libraryStatus("Folder moved.");
+      }
+    } catch (error) {
+      libraryStatus(`Move failed: ${error.message}`);
+    }
+  },
+);
 for (const field of ["project", "category", "scope", "sort"])
   libraryElement(`library-${field}`).addEventListener("change", renderLibrary);
 let librarySearchTimer;
@@ -706,6 +948,7 @@ const libraryPoll = setInterval(() => {
     !document.hidden &&
     !libraryElement("conversation-library").hidden &&
     !libraryElement("standalone-note-dialog").open &&
+    !libraryElement("move-items-dialog").open &&
     libraryElement("collection-create-form").hidden &&
     !libraryElement("collection-add-form")?.contains(document.activeElement) &&
     !libraryElement("library-edit")?.contains(document.activeElement) &&
@@ -724,4 +967,32 @@ const libraryPoll = setInterval(() => {
 window.addEventListener("pagehide", () => {
   clearInterval(libraryPoll);
   clearTimeout(librarySearchTimer);
+});
+document.addEventListener("library:refresh", (event) => {
+  if (event.detail?.clear) {
+    librarySelection = null;
+    libraryElement("library-detail").textContent = "Select an item to read it.";
+  }
+  refreshLibrary();
+});
+document.addEventListener("library:open", async (event) => {
+  const { record_id, turn_index } = event.detail;
+  selectedCollection = "";
+  browseAllItems = true;
+  selectedRecordIds.clear();
+  libraryElement("conversation-library").hidden = false;
+  document.querySelector("main.workspace").hidden = true;
+  libraryElement("view-workspace").setAttribute("aria-pressed", "false");
+  libraryElement("view-library").setAttribute("aria-pressed", "true");
+  renderCollections();
+  await openLibraryRecord(record_id);
+  if (Number.isInteger(turn_index)) {
+    const transcript = libraryElement("library-detail").querySelector(
+      ".library-transcript",
+    );
+    if (transcript) transcript.open = true;
+    const exchange = transcript?.querySelectorAll("section")[turn_index];
+    exchange?.scrollIntoView?.({ block: "center" });
+    exchange?.classList.add("bookmarked-focus");
+  }
 });

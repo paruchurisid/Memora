@@ -2,6 +2,21 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+## Folder-first organization (2026-11-07)
+
+- The library now has a compact folder sidebar, direct-child folder navigation, breadcrumbs, and file-style rows with explicit locations. Home contains unfiled items; All items provides the separate global view. Reading opens an optional preview.
+- Row-level and bulk Move to actions support folder destinations and Home (no folder). Item/folder drag-and-drop provides direct rearrangement. Movement replaces accessible placements while preserving private permissions and other users' hidden organization.
+- Atomic batch validation rejects private-to-team or unauthorized moves before changing any item. Existing multi-placement data is preserved until deliberately moved.
+- Validation: **30 targeted backend tests and 20 frontend tests passed**. A disposable browser session confirmed a chat disappears from Home after moving and appears inside the destination subfolder. Preview data was isolated from the real workspace.
+
+## Folder overview, bookmarks, revisions, and trash (2026-11-04)
+
+- Folder overviews deduplicate accessible descendant items and show contributors, recent sources, pinned links, and editable project descriptions/decisions/open questions. Decisions are maintained by people and are not invented by a model.
+- Chat-exchange bookmarks are personal and follow current source permissions; bookmark links navigate to the original exchange.
+- Owners/authors can view and restore record or comment revisions. History is excluded from ordinary reads/search and is not shared with current-content viewers. Revisions start with creation or the first edit of legacy items.
+- Recoverable trash supports library records, comments, and folder trees. Source items survive folder deletion. Record restore is private; nested folder restore handles missing parents and conflicting sibling names.
+- Validation: **29 backend tests and 18 frontend tests passed**, covering permissions, revocation, persistence, author-only histories, trash/restore, overview pinning, and bookmark navigation. Existing pre-feature edits cannot be reconstructed; permanent purge is not implemented.
+
 ## Standalone notes and nested project folders (2026-11-04)
 
 - Standalone notes appear beside chats in the library list. Notes start private, bypass the model, retain original text, and support editing, search, explicit sharing, comments, and folder organization.

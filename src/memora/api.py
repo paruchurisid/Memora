@@ -289,7 +289,62 @@ def create_app(service, public_url="http://127.0.0.1:8000"):
             "records": shared_context.library_list(user.owned, query),
             "collections": shared_context.library_collections(user.owned),
             "organization": shared_context.library_organization(user.owned),
+            "bookmarks": shared_context.library_bookmarks(user.owned),
         }
+
+    @app.get("/shared-context/api/library/trash")
+    def conversation_trash(user=Depends(shared_context_member)):
+        return {"entries": shared_context.library_trash(user.owned)}
+
+    @app.post("/shared-context/api/library/move")
+    def conversation_move(body: dict, user=Depends(shared_context_member)):
+        feature_result(shared_context.library_move, body, user.owned)
+        return {"ok": True}
+
+    def feature_result(operation, *args):
+        try:
+            result = operation(*args)
+        except ValueError as exc:
+            raise MemoryError(str(exc), 422) from exc
+        if result is None or result is False:
+            raise MemoryError("Item not found or access denied", 404)
+        return result
+
+    @app.post("/shared-context/api/library/trash")
+    def conversation_trash_change(body: dict, user=Depends(shared_context_member)):
+        feature_result(shared_context.library_trash_change, body, user.id, user.owned)
+        return {"ok": True}
+
+    @app.get("/shared-context/api/library/collections/{folder_id}/overview")
+    def folder_overview(folder_id: str, user=Depends(shared_context_member)):
+        return {"overview": feature_result(shared_context.library_overview, folder_id, user.owned)}
+
+    @app.post("/shared-context/api/library/collections/{folder_id}/overview")
+    def folder_overview_edit(folder_id: str, body: dict, user=Depends(shared_context_member)):
+        feature_result(shared_context.library_overview_edit, folder_id, body, user.id, user.owned)
+        return {"ok": True}
+
+    @app.get("/shared-context/api/library/{record_id}/history")
+    def conversation_history(
+        record_id: str, note_id: str = "", user=Depends(shared_context_member)
+    ):
+        return {
+            "versions": feature_result(
+                shared_context.library_history, record_id, user.owned, note_id
+            )
+        }
+
+    @app.post("/shared-context/api/library/{record_id}/history")
+    def conversation_history_restore(
+        record_id: str, body: dict, user=Depends(shared_context_member)
+    ):
+        feature_result(shared_context.library_history_restore, record_id, body, user.id, user.owned)
+        return {"ok": True}
+
+    @app.post("/shared-context/api/library/{record_id}/bookmarks")
+    def conversation_bookmark(record_id: str, body: dict, user=Depends(shared_context_member)):
+        feature_result(shared_context.library_bookmark, record_id, body, user.id, user.owned)
+        return {"ok": True}
 
     @app.post("/shared-context/api/library/collections", status_code=201)
     def conversation_collection_create(body: dict, user=Depends(shared_context_member)):

@@ -2,6 +2,22 @@
 
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
+## 2026-11-07 — Folder-first library and direct movement
+
+- Replaced the large card/filter layout with a compact folder sidebar, direct-child folder browsing, and a file-style table showing owner, location, sharing, and modification date.
+- Home now contains unfiled items; All items remains a separate cross-folder view. Item previews open on demand, and overview/settings are collapsed to keep browsing central.
+- Added row-level Move to, multi-select batch moves, drag-and-drop onto folders/Home, and an explicit no-folder destination. Moves replace accessible placements and never publish private items.
+- Added an atomic bulk-move API with authorization and sharing validation before any placement changes.
+- Verified 30 backend tests and 20 frontend tests, plus a disposable browser check moving a chat from Home into a nested folder.
+
+## 2026-11-04 — Folder overview, bookmarks, history, and trash
+
+- Added permission-filtered folder overviews with recursive item counts, recent sources, pinned links, and team-maintained descriptions/decisions/open questions.
+- Added personal bookmarks on chat exchanges with direct source navigation.
+- Added author-only record/comment revisions and restore-as-new-version, without restoring sharing or folder permissions.
+- Added recoverable trash for owned library items, authored comments, and folder trees. Folder removal preserves source items; restored library items default to private.
+- Verified 29 backend and 18 frontend tests including privacy, source-access revocation, revision isolation, nested restore, bookmark jumps, overview edits, and existing library/workspace behavior.
+
 ## 2026-11-04 — Standalone notes and nested project folders
 
 - Added standalone user-authored notes as independent library items, with original-text editing, search, private defaults, explicit sharing, and folder placement.

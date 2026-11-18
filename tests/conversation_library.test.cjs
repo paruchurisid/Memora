@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const { JSDOM } = require("jsdom");
 const html = fs.readFileSync("src/memora/static/index.html", "utf8");
 const script = fs.readFileSync("src/memora/static/library.js", "utf8");
+const extras = fs.readFileSync("src/memora/static/library-extras.js", "utf8");
 const record = {
   id: "archive1",
   title: "<img src=x onerror=alert(1)>",
@@ -41,10 +42,334 @@ function setup(t, handler, preferences = {}) {
   };
   for (const [key, value] of Object.entries(preferences))
     dom.window.localStorage.setItem(key, value);
+  dom.window.eval(extras);
   dom.window.eval(script);
   return dom.window;
 }
 const response = (data, ok = true) => ({ ok, json: async () => data });
+
+test("Home shows unfiled items and row Move to relocates items between folders and Home", async (t) => {
+  const current = { ...record, collection_ids: [] };
+  const folders = ["A", "B"].map((id) => ({
+    id,
+    name: `Folder ${id}`,
+    visibility: "private",
+    author: "Sam",
+    parent_id: "",
+    conversation_count: 0,
+  }));
+  const writes = [];
+  const win = setup(t, (path, options) => {
+    if (path.endsWith("/move")) {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      current.collection_ids = body.destination_id ? [body.destination_id] : [];
+      return response({ ok: true });
+    }
+    return response(
+      path.endsWith("/archive1")
+        ? { record: current }
+        : { records: [current], collections: folders },
+    );
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  assert.ok(doc.querySelector('[data-move-record="archive1"]'));
+  assert.equal(doc.getElementById("library-detail").hidden, true);
+  for (const destination of ["A", "B", ""]) {
+    doc.querySelector("[data-move-record]").click();
+    doc.getElementById("move-items-destination").value = destination;
+    doc
+      .getElementById("move-items-form")
+      .dispatchEvent(
+        new win.Event("submit", { bubbles: true, cancelable: true }),
+      );
+    await tick();
+    assert.equal(doc.querySelector("[data-archive]"), null);
+    doc.querySelector(`[data-collection="${destination}"]`).click();
+    assert.ok(doc.querySelector("[data-archive]"));
+  }
+  assert.deepEqual(
+    writes.map((body) => body.destination_id),
+    ["A", "B", ""],
+  );
+});
+
+test("bulk selection and drag-and-drop move items without offering team folders for private items", async (t) => {
+  const items = [
+    { ...record, collection_ids: [] },
+    { ...record, id: "second", title: "Second", collection_ids: [] },
+  ];
+  const folders = [
+    {
+      id: "private",
+      name: "Private folder",
+      visibility: "private",
+      author: "Sam",
+      parent_id: "",
+      conversation_count: 0,
+    },
+    {
+      id: "team",
+      name: "Team folder",
+      visibility: "team",
+      author: "Sam",
+      parent_id: "",
+      conversation_count: 0,
+    },
+  ];
+  const writes = [];
+  const win = setup(t, (path, options) => {
+    if (path.endsWith("/move")) {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      for (const item of items)
+        if (body.record_ids.includes(item.id))
+          item.collection_ids = body.destination_id
+            ? [body.destination_id]
+            : [];
+      return response({ ok: true });
+    }
+    return response({ records: items, collections: folders });
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  doc.getElementById("select-visible-items").click();
+  assert.equal(
+    doc.getElementById("library-selected-count").textContent,
+    "2 selected",
+  );
+  doc.getElementById("move-selected-items").click();
+  assert.equal(
+    doc.querySelector('#move-items-destination option[value="team"]').disabled,
+    true,
+  );
+  doc.getElementById("move-items-destination").value = "private";
+  doc
+    .getElementById("move-items-form")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.deepEqual(writes[0].record_ids, ["archive1", "second"]);
+  assert.equal(doc.querySelector("[data-archive]"), null);
+  doc.querySelector('[data-collection="private"]').click();
+  assert.equal(doc.querySelectorAll("[data-archive]").length, 2);
+  let payload;
+  const transfer = {
+    setData: (_type, value) => {
+      payload = value;
+    },
+    getData: () => payload,
+  };
+  const start = new win.Event("dragstart", { bubbles: true });
+  Object.defineProperty(start, "dataTransfer", { value: transfer });
+  doc.querySelector('[data-drag-record="archive1"]').dispatchEvent(start);
+  const drop = new win.Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, "dataTransfer", { value: transfer });
+  doc.querySelector('[data-drop-folder=""]').dispatchEvent(drop);
+  await tick();
+  assert.deepEqual(writes[1], { record_ids: ["archive1"], destination_id: "" });
+  assert.equal(doc.querySelectorAll("[data-archive]").length, 1);
+  doc.querySelector("[data-browse-all]").click();
+  assert.equal(doc.querySelectorAll("[data-archive]").length, 2);
+});
+
+test("personal bookmarks save and jump to the original exchange", async (t) => {
+  let bookmarks = [];
+  const writes = [];
+  const win = setup(t, (path, options) => {
+    if (path.endsWith("/bookmarks") && options.method === "POST") {
+      writes.push(JSON.parse(options.body));
+      bookmarks = [
+        {
+          id: "mark1",
+          record_id: record.id,
+          turn_index: 0,
+          label: "Saved exchange",
+          ts: 1,
+        },
+      ];
+      return response({ ok: true });
+    }
+    return response(
+      path.endsWith("/archive1")
+        ? { record }
+        : { records: [record], bookmarks },
+    );
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  doc.querySelector("[data-archive]").click();
+  await tick();
+  doc.querySelector("[data-bookmark-index]").click();
+  await tick();
+  assert.deepEqual(writes, [{ turn_index: 0 }]);
+  assert.equal(
+    doc.querySelector("[data-bookmark-index]").getAttribute("aria-pressed"),
+    "true",
+  );
+  doc.getElementById("library-bookmarks").click();
+  await tick();
+  doc.querySelector("[data-open-bookmark]").click();
+  await tick();
+  assert.ok(doc.querySelector(".bookmarked-focus"));
+  assert.equal(doc.querySelector(".library-transcript").open, true);
+});
+
+test("version history and trash expose reversible restore actions", async (t) => {
+  let deleted = false;
+  const current = { ...record },
+    writes = [];
+  const win = setup(t, (path, options) => {
+    if (options.method === "POST") {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      if (path.endsWith("/history")) current.title = "Earlier title";
+      if (path.endsWith("/trash")) deleted = body.action === "trash";
+      return response({ ok: true });
+    }
+    if (path.includes("/history"))
+      return response({
+        versions: [
+          {
+            id: "v1",
+            ts: 1,
+            author: "Sam",
+            fields: {
+              title: "Earlier title",
+              content: "<script>old text</script>",
+            },
+          },
+        ],
+      });
+    if (path.endsWith("/trash"))
+      return response({
+        entries: deleted
+          ? [
+              {
+                type: "record",
+                id: record.id,
+                title: record.title,
+                deleted_at: 1,
+              },
+            ]
+          : [],
+      });
+    return response(
+      path.endsWith("/archive1")
+        ? { record: current }
+        : { records: deleted ? [] : [current] },
+    );
+  });
+  win.confirm = () => true;
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  doc.querySelector("[data-archive]").click();
+  await tick();
+  doc.getElementById("item-history").click();
+  await tick();
+  assert.equal(
+    doc.getElementById("library-feature-content").querySelector("script"),
+    null,
+  );
+  doc.querySelector("[data-restore-version]").click();
+  await tick();
+  assert.equal(writes[0].revision_id, "v1");
+  doc.getElementById("library-feature-close").click();
+  doc.getElementById("item-trash").click();
+  await tick();
+  assert.equal(doc.querySelector("[data-archive]"), null);
+  doc.getElementById("library-trash").click();
+  await tick();
+  doc.querySelector("[data-restore-trash]").click();
+  await tick();
+  assert.ok(doc.querySelector("[data-archive]"));
+  assert.equal(writes.at(-1).action, "restore");
+});
+
+test("folder overview pins source links and saves team-maintained decisions", async (t) => {
+  const collection = {
+    id: "folder1",
+    name: "Project",
+    author: "Sam",
+    conversation_count: 1,
+    visibility: "team",
+  };
+  const current = {
+    ...record,
+    visibility: "team",
+    collection_ids: ["folder1"],
+  };
+  const source = {
+    id: record.id,
+    title: record.title,
+    author: "Sam",
+    updated_at: 1,
+  };
+  let pinned = [],
+    editorial = {};
+  const writes = [];
+  const win = setup(t, (path, options) => {
+    if (path.endsWith("/overview")) {
+      if (options.method === "POST") {
+        const body = JSON.parse(options.body);
+        writes.push(body);
+        if (body.action === "pin") pinned = [source];
+        else editorial = body;
+        return response({ ok: true });
+      }
+      return response({
+        overview: {
+          name: "Project",
+          chat_count: 1,
+          note_count: 0,
+          contributors: ["Sam"],
+          recent: [source],
+          pinned,
+          editorial,
+        },
+      });
+    }
+    return response(
+      path.endsWith("/archive1")
+        ? { record: current }
+        : { records: [current], collections: [collection] },
+    );
+  });
+  const doc = win.document;
+  doc.getElementById("view-library").click();
+  await tick();
+  doc.querySelector('[data-collection="folder1"]').click();
+  await tick();
+  assert.equal(doc.getElementById("folder-overview").hidden, false);
+  assert.equal(
+    doc.getElementById("folder-overview").querySelector("img"),
+    null,
+  );
+  doc.querySelector("[data-overview-pin]").click();
+  await tick();
+  assert.equal(writes[0].action, "pin");
+  doc.querySelector('#overview-edit-form [name="decisions"]').value =
+    "Keep the current approach";
+  doc
+    .getElementById("overview-edit-form")
+    .dispatchEvent(
+      new win.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  await tick();
+  assert.equal(writes[1].decisions, "Keep the current approach");
+  doc.querySelector("[data-overview-open]").click();
+  await tick();
+  assert.match(
+    doc.getElementById("library-detail").textContent,
+    /Evidence with a caveat/,
+  );
+});
 
 test("standalone notes appear in the list and edit their full original text", async (t) => {
   const items = [],
@@ -91,7 +416,7 @@ test("standalone notes appear in the list and edit their full original text", as
   await tick();
   assert.equal(writes[0].kind, "note");
   assert.match(
-    doc.querySelector("[data-archive]").textContent,
+    doc.querySelector("[data-archive]").closest("tr").textContent,
     /Standalone note/,
   );
   assert.match(
