@@ -5,11 +5,12 @@ const products = {
     name: "Folderization",
     origin: "Brian’s Google Drive product",
     description:
-      "Turn a growing collection of team conversations and notes into a place people can navigate. Keep work in nested project folders, choose what stays private, and search the context behind each decision.",
+      "Organize conversations and notes in a folder-first library. Keep each folder’s description and decisions nearby, track source history, and move or restore items while respecting privacy.",
     highlights: [
-      "Organize saved chats, imported transcripts, and notes into project folders and nested folders.",
-      "Keep items private by default and share them with the team when they are ready.",
-      "Search summaries and full transcripts, then open an archive to revisit its source.",
+      "Browse folders and unfiled items; move one or many items directly, or drag them onto a folder.",
+      "Pin useful sources and maintain folder overviews with decisions, open questions, and recent context.",
+      "Review source and comment history; recover trashed items and folder trees with private defaults.",
+      "Search full transcripts and keep folders private or team-shared.",
     ],
     useCase:
       "For teams that need to find past decisions and keep related work together.",
