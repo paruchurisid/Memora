@@ -64,104 +64,164 @@
         </div>
         <div class="library-heading-actions">
           <button id="new-standalone-note" class="quiet-button">New note</button
+          ><button id="library-bookmarks" class="quiet-button">
+            My bookmarks</button
+          ><button id="library-trash" class="quiet-button">Trash</button
           ><button id="import-chat" class="send-button">
             Import transcript
           </button>
         </div>
       </div>
-      <p class="library-privacy">
-        Private conversations stay private. Sharing an archive gives the team
-        access to both its overview and full transcript.
-      </p>
-      <label class="note-color-toggle"
-        ><input id="note-colors-toggle" type="checkbox" checked /> Color-code AI
-        summaries and user notes
-        <small>Source labels stay visible when colors are off.</small></label
-      >
-      <section class="library-collections" aria-label="Project folders">
-        <div class="collection-heading">
-          <div>
-            <h2>Project folders</h2>
-            <p>
-              Organize chats and notes into folders and subfolders. Private
-              folders stay yours; team folders contain shared items.
-            </p>
-          </div>
-          <button id="new-collection" class="quiet-button">New folder</button>
-        </div>
-        <form id="collection-create-form" hidden>
-          <label for="collection-name">Folder name</label
-          ><input
-            id="collection-name"
-            maxlength="80"
-            required
-            placeholder="For example, Login bugs"
-          />
-          <label for="folder-parent">Inside folder</label
-          ><select id="folder-parent">
-            <option value="">Top level</option>
-          </select>
-          <label for="folder-visibility">Sharing</label
-          ><select id="folder-visibility">
-            <option value="private">Private</option>
-            <option value="team">Shared with team</option>
-          </select>
-          <small
-            >Subfolders inherit their parent’s sharing. Adding an item never
-            shares it automatically.</small
-          >
-          <button class="send-button" id="collection-create-submit">
-            Create folder</button
-          ><button
-            type="button"
-            class="quiet-button"
-            id="collection-create-cancel"
-          >
-            Cancel
-          </button>
-          <p id="collection-create-error" role="alert"></p>
-        </form>
-        <div id="library-collections" class="collection-list"></div>
-        <nav id="folder-breadcrumbs" aria-label="Folder path"></nav>
-        <button id="folder-edit" class="quiet-button" hidden>
-          Rename / move folder
-        </button>
-        <p id="collection-context">
-          All accessible conversations, including your private archives.
+      <details class="drive-settings">
+        <summary>Display and sharing settings</summary>
+        <p class="library-privacy">
+          Private conversations stay private. Sharing an archive gives the team
+          access to both its overview and full transcript.
         </p>
-      </section>
-      <div class="library-controls">
-        <input
-          id="library-search"
-          type="search"
-          placeholder="Search summaries and full transcripts…"
-          aria-label="Search library"
-        />
-        <select id="library-project" aria-label="Filter by project">
-          <option value="">All projects</option>
-        </select>
-        <select id="library-category" aria-label="Filter by category">
-          <option value="">All categories</option>
-        </select>
-        <select id="library-scope" aria-label="Filter by sharing">
-          <option value="">All accessible conversations</option>
-          <option value="mine">My conversations</option>
-          <option value="team">Shared with team</option>
-          <option value="private">Private</option>
-        </select>
-        <select id="library-sort" aria-label="Sort conversations">
-          <option value="recent">Recently updated</option>
-          <option value="title">Title A–Z</option>
-        </select>
-      </div>
-      <p id="library-status" role="status" aria-live="polite"></p>
-      <div class="library-layout">
-        <div id="library-records" class="library-records"></div>
-        <article id="library-detail" class="library-detail">
-          <p>Select a conversation to read its overview and transcript.</p>
-        </article>
+        <label class="note-color-toggle"
+          ><input id="note-colors-toggle" type="checkbox" checked /> Color-code
+          AI summaries and user notes
+          <small>Source labels stay visible when colors are off.</small></label
+        >
+      </details>
+      <div class="drive-shell">
+        <section
+          class="library-collections drive-sidebar"
+          aria-label="Project folders"
+        >
+          <div class="collection-heading">
+            <div>
+              <h2>Project folders</h2>
+              <p>Drag items into a folder or use Move to.</p>
+            </div>
+            <button id="new-collection" class="quiet-button">New folder</button>
+          </div>
+          <form id="collection-create-form" hidden>
+            <label for="collection-name">Folder name</label
+            ><input
+              id="collection-name"
+              maxlength="80"
+              required
+              placeholder="For example, Login bugs"
+            />
+            <label for="folder-parent">Inside folder</label
+            ><select id="folder-parent">
+              <option value="">Top level</option>
+            </select>
+            <label for="folder-visibility">Sharing</label
+            ><select id="folder-visibility">
+              <option value="private">Private</option>
+              <option value="team">Shared with team</option>
+            </select>
+            <small
+              >Subfolders inherit their parent’s sharing. Adding an item never
+              shares it automatically.</small
+            >
+            <button class="send-button" id="collection-create-submit">
+              Create folder</button
+            ><button
+              type="button"
+              class="quiet-button"
+              id="collection-create-cancel"
+            >
+              Cancel
+            </button>
+            <p id="collection-create-error" role="alert"></p>
+          </form>
+          <div id="library-collections" class="collection-list"></div>
+        </section>
+        <div class="drive-main">
+          <div class="drive-location-bar">
+            <nav id="folder-breadcrumbs" aria-label="Folder path"></nav>
+            <button id="folder-edit" class="quiet-button" hidden>
+              Rename / move folder
+            </button>
+          </div>
+          <p id="collection-context">
+            All accessible conversations, including your private archives.
+          </p>
+          <details id="folder-overview-disclosure" hidden>
+            <summary>Folder overview</summary>
+            <section
+              id="folder-overview"
+              class="library-feature-panel"
+              hidden
+              aria-label="Folder overview"
+            ></section>
+          </details>
+          <div class="library-controls">
+            <input
+              id="library-search"
+              type="search"
+              placeholder="Search summaries and full transcripts…"
+              aria-label="Search library"
+            />
+            <select id="library-project" aria-label="Filter by project">
+              <option value="">All projects</option>
+            </select>
+            <select id="library-category" aria-label="Filter by category">
+              <option value="">All categories</option>
+            </select>
+            <select id="library-scope" aria-label="Filter by sharing">
+              <option value="">All accessible conversations</option>
+              <option value="mine">My conversations</option>
+              <option value="team">Shared with team</option>
+              <option value="private">Private</option>
+            </select>
+            <select id="library-sort" aria-label="Sort conversations">
+              <option value="recent">Recently updated</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </div>
+          <div class="drive-selection-toolbar" aria-label="Selected items">
+            <label
+              ><input id="select-visible-items" type="checkbox" /> Select
+              visible items</label
+            >
+            <span id="library-selected-count">0 selected</span>
+            <button id="move-selected-items" class="quiet-button" disabled>
+              Move to…
+            </button>
+            <button id="clear-selected-items" class="quiet-button" disabled>
+              Clear selection
+            </button>
+          </div>
+          <p id="library-status" role="status" aria-live="polite"></p>
+          <div class="library-layout">
+            <div id="library-records" class="library-records"></div>
+            <article id="library-detail" class="library-detail" hidden>
+              <p>Select a conversation to read its overview and transcript.</p>
+            </article>
+          </div>
+        </div>
       </div>
     </section>
+    <dialog id="move-items-dialog" aria-labelledby="move-items-title">
+      <form id="move-items-form">
+        <h2 id="move-items-title">Move items</h2>
+        <p id="move-items-description"></p>
+        <label for="move-items-destination">Destination</label>
+        <select id="move-items-destination"></select>
+        <p>
+          Moving changes folder placement. It never changes an item’s sharing
+          setting.
+        </p>
+        <p id="move-items-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="move-items-cancel" type="button" class="quiet-button">
+            Cancel</button
+          ><button id="move-items-submit" class="send-button">Move here</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="library-feature-dialog" aria-labelledby="library-feature-title">
+      <h2 id="library-feature-title"></h2>
+      <div id="library-feature-content"></div>
+      <p id="library-feature-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="library-feature-close" class="quiet-button">Close</button>
+      </div>
+    </dialog>
     <dialog id="standalone-note-dialog" aria-labelledby="standalone-note-title">
       <form id="standalone-note-form">
         <h2 id="standalone-note-title">New standalone note</h2>
@@ -395,5 +455,6 @@
     </dialog>
     <script type="module" src="/assets/shared-app.js"></script>
     <script type="module" src="/assets/library.js"></script>
+    <script type="module" src="/assets/library-extras.js"></script>
   </body>
 </html>

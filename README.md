@@ -144,6 +144,61 @@ contents. Project/category labels remain separate metadata and are not converted
 automatically into folders. New standalone notes save into the selected private
 folder, or All items if no private folder is selected.
 
+### Browsing and moving items
+
+The library uses a folder sidebar and a file-style table. **Home** shows top-level
+folders plus chats/notes that have no accessible folder placement. Open a folder
+to see its direct subfolders and items. **All items** is a separate cross-folder
+view; each row shows its current location. Search finds accessible items across
+folders. Selecting an item opens a preview; **Close preview** restores the full list.
+
+Use **Move to…** on any item row, or select multiple checkboxes and use the toolbar
+**Move to…**. Choose a folder or **Home (no folder)**. Moving replaces the selected
+items' placements in folders you can access, so they disappear from the old folder
+and appear in the destination. Batch moves are validated together before applying;
+invalid selections leave every item in place. Private items cannot be moved into
+team folders until explicitly shared. Existing hidden private placements belonging
+to other users are preserved and never revealed.
+
+Drag an item (or selected items) onto a folder in the sidebar or main table to
+move it. Drop onto **Home** to remove accessible folder placements. Folders can
+also be dragged onto another folder or Home, with cycle and sharing-scope checks.
+The older **Add item** control in the preview remains available for deliberate
+multiple placements. Saving/importing within a private folder files the new item
+there; a private item is never automatically published into a team folder.
+
+**Folder overview** is collapsed below the breadcrumbs to keep the list central.
+The color-coding toggle is under **Display and sharing settings**.
+
+### Folder overview, bookmarks, history, and trash
+
+Selecting a folder opens its **Folder overview**: chat/note counts, contributors,
+recently updated sources, and pinned source links from the folder and its
+subfolders. Items filed in multiple locations are counted once. Expand **Project
+notes, decisions, and open questions** to maintain the overview manually; the
+description and notes follow the folder's sharing setting. This overview does not
+invent decisions with AI, and inaccessible or trashed sources are excluded.
+
+Inside a saved chat, click **Bookmark this exchange**. **My bookmarks** lists your
+personal bookmarks and jumps directly to their source exchanges. Bookmarks remain
+private to your browser identity and disappear from view if source access is lost.
+
+Owners can open **View version history** on an item, and note authors can open
+**Note history** beside their own comments. Earlier content can be restored as a
+new revision without changing sharing or folder access. Revisions are author-only
+so sharing current content does not expose old private edits. Existing items start
+recording revisions on their first edit after this feature; earlier edits cannot
+be reconstructed. Source chat transcripts remain immutable.
+
+**Move to trash** soft-deletes an owned chat/note. Deleting a comment also sends it
+to its author's trash. **Move folder to trash** hides the folder and its subfolders
+without deleting source chats/notes. Use **Trash → Restore** to recover items;
+restored chats/standalone notes are private and must be explicitly shared again.
+Folder restore recovers the tree, moving it to the top level if its former parent
+is unavailable and disambiguating a conflicting folder name. There is no automatic
+expiration or permanent-purge action. Bookmarks, revisions, and trash persist with
+the existing local workspace data.
+
 ## Developer interfaces
 
 For the authenticated memory API and MCP transports, initialize workspace identities once and start Memora:
