@@ -2,15 +2,41 @@ name: Memora checks
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: memora-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - name: Build and evaluate the packaged CLI
+        run: |
+          uv build
+          uv pip install --no-deps dist/*.whl
+          uv run --no-sync memora evaluate
+
   postgres:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17
@@ -25,47 +51,61 @@ jobs:
     env:
       MEMORA_TEST_ADMIN_URL: postgresql://memora:ci-test-only@127.0.0.1:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-      - run: uv sync --frozen --extra dev
-      - run: uv run pytest -q tests/test_postgres.py tests/test_cloud_state.py
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --extra dev
+      - name: Test the deployment Python version with PostgreSQL
+        run: uv run --no-sync pytest -q
+
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-      - run: uv sync --frozen
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm test
+
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           python-version: ${{ matrix.python }}
-      - run: uv sync --frozen --extra dev
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pytest -q
-      - run: uv run memora evaluate
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync pytest -q
+
   deploy:
     name: Deploy application to Vercel
-    needs: [postgres, frontend, test]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [quality, postgres, frontend, test]
+    if: github.event_name != 'pull_request' && github.ref_type == 'branch' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -79,8 +119,8 @@ jobs:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
       - name: Validate deployment credentials
@@ -105,7 +145,7 @@ jobs:
           fi
           flags=(--yes --archive=tgz --token="$VERCEL_TOKEN")
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            flags+=(--prod)
+            flags+=(--prod --skip-domain)
           fi
           url=$(vercel deploy "${flags[@]}")
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -120,4 +160,15 @@ jobs:
           curl --fail --silent --show-error --retry 3 --retry-all-errors \
             --retry-delay 5 --max-time 45 \
             --header "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" \
-            "$DEPLOYMENT_URL/health"
+            "$DEPLOYMENT_URL/health" | jq -e '.status == "ok" and .service == "memora"'
+      - name: Promote healthy production deployment
+        if: github.ref == 'refs/heads/main' && steps.deploy.outputs.url != ''
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          latest=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            vercel promote "$DEPLOYMENT_URL" --yes --token="$VERCEL_TOKEN"
+          else
+            echo "A newer main commit is available. Skipping promotion." >> "$GITHUB_STEP_SUMMARY"
+          fi

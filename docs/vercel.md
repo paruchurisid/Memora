@@ -1,7 +1,7 @@
 # Deploy the Memora application to Vercel
 
 Every push runs `.github/workflows/ci.yml`. The deployment job waits for the
-Python matrix, PostgreSQL integration tests, and frontend tests to pass. Pushes
+package build and CLI evaluation, Python matrix, PostgreSQL integration tests, and frontend tests to pass. Pushes
 to `main` deploy to production; pushes to other branches deploy previews. Pull
 requests run checks without receiving deployment credentials. You can also run
 **Memora checks** manually in GitHub Actions. Local file edits deploy after they
@@ -33,7 +33,7 @@ are committed and pushed.
 
 `vercel.json` disables Vercel's independent Git auto-deploys so it cannot publish
 a commit before CI finishes. GitHub Actions invokes the pinned Vercel CLI and
-waits for a Vercel-hosted build to finish, then checks `/health` with retries. A
+waits for a Vercel-hosted build to finish, then verifies Memora’s JSON response from `/health` with retries. Production builds are staged with `--skip-domain` and promoted only after that check passes and the commit still heads `main`. A
 failed check, build, or runtime startup fails the workflow. Older commits are
 skipped when a newer commit has reached the branch before deployment starts.
 
@@ -43,7 +43,7 @@ skipped when a newer commit has reached the branch before deployment starts.
 | --- | --- |
 | `MEMORA_DATABASE_URL` | Required PostgreSQL connection URL; use TLS and a pooled URL for Neon |
 | `MEMORA_IDENTITY_CONFIG` | Required JSON identity seed with `users` and `admin_ids`, in the same format as `memora.local.json` |
-| `MEMORA_PUBLIC_URL` | Your HTTPS application origin, e.g. `https://memora.example.com`; defaults to the deployment's `VERCEL_URL` |
+| `MEMORA_PUBLIC_URL` | Your HTTPS application origin, e.g. `https://memora.example.com`; defaults to the production domain on production and the deployment URL on previews |
 | `LLM_PROVIDER` | `openai` for an OpenAI-compatible hosted provider; defaults to `openai` on Vercel |
 | `LLM_BASE_URL` | Provider's HTTPS `/v1` endpoint, e.g. `https://api.openai.com/v1` |
 | `LLM_API_KEY` | Provider API key, stored only in Vercel |

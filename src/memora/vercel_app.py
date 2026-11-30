@@ -23,6 +23,8 @@ def create_runtime_app():
     if not config.users:
         raise ValueError("MEMORA_IDENTITY_CONFIG must contain at least one identity")
     hostname = os.environ.get("VERCEL_URL", "")
+    if os.environ.get("VERCEL_ENV") == "production":
+        hostname = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") or hostname
     public_url = os.environ.get("MEMORA_PUBLIC_URL") or (f"https://{hostname}" if hostname else "")
     parsed = urlsplit(public_url)
     if parsed.scheme != "https" or not parsed.netloc or parsed.path not in ("", "/"):

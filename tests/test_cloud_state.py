@@ -80,7 +80,17 @@ def test_identity_rotation_and_wiki_capture_survive_restart(postgres, tmp_path, 
         assert restarted._load()["suggestions"][0]["source_prompt"] == "KTP has weekly meetings"
 
 
-def test_vercel_runtime_uses_durable_adapters(postgres, monkeypatch):
+@pytest.mark.parametrize(
+    ("target", "override", "expected_origin"),
+    [
+        ("preview", None, "https://memora-preview.vercel.app"),
+        ("production", None, "https://memora.vercel.app"),
+        ("production", "https://memora.example.com", "https://memora.example.com"),
+    ],
+)
+def test_vercel_runtime_uses_durable_adapters(
+    postgres, monkeypatch, target, override, expected_origin
+):
     import json
 
     from fastapi.testclient import TestClient
@@ -95,12 +105,17 @@ def test_vercel_runtime_uses_durable_adapters(postgres, monkeypatch):
         ),
     )
     monkeypatch.setenv("VERCEL_URL", "memora-preview.vercel.app")
-    monkeypatch.delenv("MEMORA_PUBLIC_URL", raising=False)
+    monkeypatch.setenv("VERCEL_ENV", target)
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "memora.vercel.app")
+    if override:
+        monkeypatch.setenv("MEMORA_PUBLIC_URL", override)
+    else:
+        monkeypatch.delenv("MEMORA_PUBLIC_URL", raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     with TestClient(create_vercel_app()) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/assets/shared-app.js").status_code == 200
-        assert (
-            client.post("/shared-context/api/join", json={"name": "Cloud user"}).status_code == 201
-        )
+        response = client.post("/shared-context/api/join", json={"name": "Cloud user"})
+        assert response.status_code == 201
+        assert response.json()["team_url"] == f"{expected_origin}/"
