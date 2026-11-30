@@ -9,6 +9,116 @@
             "command": "graphify hook-check"
           }
         ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook standards-check --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook collision --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook standards-start --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook team-start --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook collision --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook step --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook team-used --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook turn-end --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" inject-prompt --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test ! -x \"$HOME/.orchestra/bin/orchestra\" || \"$HOME/.orchestra/bin/orchestra\" hook session-end --harness codex # orchestra-autocapture",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }
