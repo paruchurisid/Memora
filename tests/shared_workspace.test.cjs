@@ -391,7 +391,10 @@ test("share switch saves On and Off, blocks sending during save, and stays confi
   await until(() => !toggle.disabled);
   assert.equal(toggle.tagName, "BUTTON");
   assert.equal(toggle.getAttribute("role"), "switch");
-  assert.equal(document.querySelector('input[type="checkbox"]'), null);
+  assert.equal(
+    document.querySelector('.chat-panel input[type="checkbox"]'),
+    null,
+  );
   assert.equal(toggle.getAttribute("aria-checked"), "false");
   assert.match(
     document.querySelector("#share-help").textContent,

@@ -4,6 +4,10 @@ Memora is a local-first team workspace with independent AI chats and one live sh
 
 Current implementation and verification status is tracked in [docs/progress.md](docs/progress.md).
 
+## Product marketplace
+
+Visit `/marketplace` to browse Folderization, Nick’s Testing, Slack Bot, and Telegram Bot. The Folderization and incident listings open their workspace experiences; the messaging listings include worker startup commands.
+
 ## Automatic Vercel deployments
 
 The application deploys through GitHub Actions after all checks pass: `main`
@@ -11,6 +15,20 @@ goes to production and other branch pushes create previews. Configure the three
 Vercel GitHub secrets and the application's runtime environment once using the
 [Vercel deployment guide](docs/vercel.md). The Vercel runtime stores chats,
 identities, wiki state, and memories in PostgreSQL so they survive redeployments.
+
+## Live software incidents
+
+Open **Incidents** in the workspace header, or visit `/incidents`, for a separate software incident mode. Use your existing browser identity or join with your name. Open an incident with its affected service, severity, owner, and initial impact, then contribute updates, hypotheses, evidence links, and actions to its live timeline.
+
+Every incident also has a **Shared ticket AI** conversation. Ask for diagnostic checks, discuss findings, and let another teammate continue the same conversation. Prompts and replies retain their authorship and persist with the ticket. The assistant uses that ticket's details, recent evidence, and previous completed exchanges; private workspace chats and other incidents' raw conversations stay outside its context. The existing configured model powers the conversation, with local Ollama as the default.
+
+Use **Catch me up** to add a shared recap of current impact, confirmed facts, hypotheses, ruled-out ideas, attempted checks, and next steps without losing a drafted question. New tickets automatically check for similar open and resolved incidents in the background. **Similar tickets** shows earlier fixes, related investigations, verification checks, and warnings when an earlier ticket has reopened or changed. Reviewed related-ticket summaries can inform the assistant; other tickets' raw chats remain excluded.
+
+Choose **Suggest next steps** for evidence-backed checks that consider earlier attempts and their outcomes. Record actions under **Fix attempts** as not tested, worked, failed, or helped temporarily, with a result for tested outcomes. **Compare this fix** on an AI-reviewed similar ticket explains what matches, what differs, and what to verify before reuse. Suggestions and comparisons stay in the shared conversation; people confirm what actually happened.
+
+People confirm status changes, review hypotheses with a rationale, and resolve incidents with a root cause and resolution. Reopening preserves the earlier resolution in the timeline. AI agents use existing bearer credentials with the incident HTTP API or the MCP tools `incident.list`, `incident.get`, `incident.create`, `incident.update`, `incident.chat`, `incident.catch_up`, `incident.related`, `incident.next_steps`, `incident.compare_fix`, and `incident.attempt`; they can contribute but cannot confirm human decisions or tested fix outcomes. Summaries cite original incident updates.
+
+Incidents are shared with all joined members and configured integration identities in this local team workspace. They persist separately in `data/incidents.json`, even when the memory backend uses PostgreSQL. Existing memory backup/restore commands do not include this file; preserve it separately while the server is stopped. See [the incident guide](docs/incidents.md) for the workflow, integration examples, and storage boundary.
 
 ## Internal documentation platform
 
@@ -59,6 +77,127 @@ Use **Invite team** to copy that URL. Every teammate opens it in their own brows
 Open [http://127.0.0.1:8000/ktp](http://127.0.0.1:8000/ktp) for KTP conversation suggestions, administrator review, approved Markdown export, and a wiki assistant with source links. Shared KTP user messages become drafts; private messages and unreviewed drafts never enter wiki retrieval. Run `uv run memora ktp-sync` once to import the published wiki and prepare the local embedding model. The server refreshes published content every five minutes.
 
 Approval and publication are separate. The assistant only learns changes confirmed in the deployed wiki. Live wiki source and sidebar installation are deferred; the export flow works independently. See [the KTP workflow guide](docs/ktp-wiki.md) for setup, review access, model configuration, and optional source/widget integration.
+
+## Conversation library
+
+Use **Save current chat** to archive a snapshot, or open **Conversation library →
+Import transcript** to paste a conversation from another tool. Archives persist in
+the existing local `data/shared_context.json` workspace. Browse by project, topic,
+tags, and sharing scope, sort by title or recency, or search the full transcript.
+Select an archive to read its overview alongside the original text. The configured
+AI model generates a summary and suggests a title and category. If unavailable,
+the archive uses labeled excerpts and keyword categorization. Long transcripts
+are summarized from their beginning and end with a visible omission notice;
+the full original remains available. Categories can be corrected manually.
+
+Every archive starts private to the owning browser session. **Share overview and
+transcript with team** explicitly shares the entire snapshot with joined browsers;
+**Make private** revokes future library access. Private archives are excluded from
+other browsers' search results and detail endpoints. Archives do not enter the
+assistant's shared context automatically. Live **Share notes** remains a separate
+opt-in feature. Saving captures the chat at that moment; later turns do not change
+the archive. Company accounts, project membership, and automatic OpenCode capture
+are not yet implemented; this remains a single-workspace local demo.
+
+### User notes and organization choices
+
+Open a saved conversation and use **User notes → Your note → Add note** to add
+your own observations alongside its generated overview. Any joined reader of a
+shared archive can contribute a note; authors can edit/delete their own notes.
+Notes show the author's name and update time, are searchable, and follow the
+archive's privacy setting. They do not replace its AI overview or original chat.
+
+The optional **Color-code AI summaries and user notes** checkbox uses light red for
+AI summaries and light blue for human notes. Transcript excerpts remain neutral.
+Turning colors off preserves source labels; the setting is remembered in that
+browser. Save/import and organization editing offer dropdowns for existing
+projects and categories, with **Create new** for deliberate additions. Choices
+include only accessible archives and standard categories. Capitalization and
+extra whitespace reuse an accessible existing name instead of creating a variant.
+
+### Standalone notes and project folders
+
+Use **Conversation library → New note** to create a note that appears as its own
+item in the left-hand list alongside saved chats. It starts private and preserves
+your original text without calling the AI model. Open it to edit its content/title,
+change project/category/tags, or explicitly share it with the team. Notes on
+individual chats remain available separately.
+
+Use **New folder** to create a named project folder. Select a folder first to create
+a subfolder inside it, or choose the parent with **Inside folder**. New folders
+default to private; choose team sharing for a top-level shared folder. Subfolders
+inherit their parent's sharing. The folder tree and breadcrumbs navigate levels;
+**Rename / move folder** changes a folder's name or parent. Cycles and duplicate
+sibling names within the same sharing scope are rejected.
+
+Open any chat/note and choose a destination under **Project folders**. **Add item**
+allows multiple folder placements, **Move item here** replaces placements in folders
+you can access, and **Remove** only removes a placement. Private items can go in
+your private folders, but must be explicitly shared before entering team folders.
+Making a shared item private removes it from team folders and other browsers'
+private folders, preserving placements in your own private folders. Sharing it
+again does not restore removed placements. Team folders can be organized by joined
+teammates; source editing remains owner-only. Folders, nesting, and notes persist.
+
+Existing shared collections become top-level team folders without losing their
+contents. Project/category labels remain separate metadata and are not converted
+automatically into folders. New standalone notes save into the selected private
+folder, or All items if no private folder is selected.
+
+### Browsing and moving items
+
+The library uses a folder sidebar and a file-style table. **Home** shows top-level
+folders plus chats/notes that have no accessible folder placement. Open a folder
+to see its direct subfolders and items. **All items** is a separate cross-folder
+view; each row shows its current location. Search finds accessible items across
+folders. Selecting an item opens a preview; **Close preview** restores the full list.
+
+Use **Move to…** on any item row, or select multiple checkboxes and use the toolbar
+**Move to…**. Choose a folder or **Home (no folder)**. Moving replaces the selected
+items' placements in folders you can access, so they disappear from the old folder
+and appear in the destination. Batch moves are validated together before applying;
+invalid selections leave every item in place. Private items cannot be moved into
+team folders until explicitly shared. Existing hidden private placements belonging
+to other users are preserved and never revealed.
+
+Drag an item (or selected items) onto a folder in the sidebar or main table to
+move it. Drop onto **Home** to remove accessible folder placements. Folders can
+also be dragged onto another folder or Home, with cycle and sharing-scope checks.
+The older **Add item** control in the preview remains available for deliberate
+multiple placements. Saving/importing within a private folder files the new item
+there; a private item is never automatically published into a team folder.
+
+**Folder overview** is collapsed below the breadcrumbs to keep the list central.
+The color-coding toggle is under **Display and sharing settings**.
+
+### Folder overview, bookmarks, history, and trash
+
+Selecting a folder opens its **Folder overview**: chat/note counts, contributors,
+recently updated sources, and pinned source links from the folder and its
+subfolders. Items filed in multiple locations are counted once. Expand **Project
+notes, decisions, and open questions** to maintain the overview manually; the
+description and notes follow the folder's sharing setting. This overview does not
+invent decisions with AI, and inaccessible or trashed sources are excluded.
+
+Inside a saved chat, click **Bookmark this exchange**. **My bookmarks** lists your
+personal bookmarks and jumps directly to their source exchanges. Bookmarks remain
+private to your browser identity and disappear from view if source access is lost.
+
+Owners can open **View version history** on an item, and note authors can open
+**Note history** beside their own comments. Earlier content can be restored as a
+new revision without changing sharing or folder access. Revisions are author-only
+so sharing current content does not expose old private edits. Existing items start
+recording revisions on their first edit after this feature; earlier edits cannot
+be reconstructed. Source chat transcripts remain immutable.
+
+**Move to trash** soft-deletes an owned chat/note. Deleting a comment also sends it
+to its author's trash. **Move folder to trash** hides the folder and its subfolders
+without deleting source chats/notes. Use **Trash → Restore** to recover items;
+restored chats/standalone notes are private and must be explicitly shared again.
+Folder restore recovers the tree, moving it to the top level if its former parent
+is unavailable and disambiguating a conflicting folder name. There is no automatic
+expiration or permanent-purge action. Bookmarks, revisions, and trash persist with
+the existing local workspace data.
 
 ## Developer interfaces
 

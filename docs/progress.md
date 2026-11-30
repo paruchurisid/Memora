@@ -2,6 +2,89 @@
 
 This is the current handoff record for the local Memora workspace and its developer interfaces. The Python/FastAPI service provides browser-owned team chats and a central shared graph alongside authenticated HTTP/MCP integrations and the documentation platform described in `BUILDOUT_PLAN.md`.
 
+
+## Product marketplace (2026-11-18)
+
+- Added a responsive `/marketplace` page with product search, category filters, and accessible detail dialogs for Folderization, Nick’s Testing, Slack Bot, and Telegram Bot.
+- Added workspace navigation, direct links into the conversation library and incident workspace, and local startup commands for the Slack and Telegram workers.
+
+## Folder-first organization (2026-11-07)
+
+- The library now has a compact folder sidebar, direct-child folder navigation, breadcrumbs, and file-style rows with explicit locations. Home contains unfiled items; All items provides the separate global view. Reading opens an optional preview.
+- Row-level and bulk Move to actions support folder destinations and Home (no folder). Item/folder drag-and-drop provides direct rearrangement. Movement replaces accessible placements while preserving private permissions and other users' hidden organization.
+- Atomic batch validation rejects private-to-team or unauthorized moves before changing any item. Existing multi-placement data is preserved until deliberately moved.
+- Validation: **30 targeted backend tests and 20 frontend tests passed**. A disposable browser session confirmed a chat disappears from Home after moving and appears inside the destination subfolder. Preview data was isolated from the real workspace.
+
+## Folder overview, bookmarks, revisions, and trash (2026-11-04)
+
+- Folder overviews deduplicate accessible descendant items and show contributors, recent sources, pinned links, and editable project descriptions/decisions/open questions. Decisions are maintained by people and are not invented by a model.
+- Chat-exchange bookmarks are personal and follow current source permissions; bookmark links navigate to the original exchange.
+- Owners/authors can view and restore record or comment revisions. History is excluded from ordinary reads/search and is not shared with current-content viewers. Revisions start with creation or the first edit of legacy items.
+- Recoverable trash supports library records, comments, and folder trees. Source items survive folder deletion. Record restore is private; nested folder restore handles missing parents and conflicting sibling names.
+- Validation: **29 backend tests and 18 frontend tests passed**, covering permissions, revocation, persistence, author-only histories, trash/restore, overview pinning, and bookmark navigation. Existing pre-feature edits cannot be reconstructed; permanent purge is not implemented.
+
+## Standalone notes and nested project folders (2026-11-04)
+
+- Standalone notes appear beside chats in the library list. Notes start private, bypass the model, retain original text, and support editing, search, explicit sharing, comments, and folder organization.
+- Nested private/team folders include a tree, breadcrumbs, create/rename/reparent controls, and item add/move/remove actions. Existing collections migrate as top-level team folders on read, preserving their contents.
+- Subfolders inherit sharing; private folder names/memberships/counts are filtered by ownership. Private items cannot enter team folders. Source revocation removes inaccessible placements while preserving the owner's private organization.
+- Validation: **23 targeted backend tests and 15 frontend tests passed**, covering author permissions, persistence, note editing, private folder isolation, cycle rejection, nested navigation, and legacy behavior.
+
+## Investigation guidance and fix outcomes (2026-10-29)
+
+- Added Suggest next steps and Compare this fix as shared, attributed AI exchanges with canonical server instructions. Suggested checks consider reviewed hypotheses and recorded outcomes; a selected earlier fix is evaluated against current evidence and historical snapshot warnings.
+- Added structured fix attempts with not-tested, worked, failed, and temporary outcomes. People report tested results; agents can propose untested actions. Outcome changes retain prior timeline entries, require the current incident version, and are blocked until a resolved ticket is reopened.
+- Existing free-form action entries remain available without inferred outcomes. Attempt records and contextual AI replies persist in the existing incident file; they do not execute fixes, change status automatically, or import private conversations.
+- Added attempt HTTP routes and `incident.attempt`, `incident.next_steps`, and `incident.compare_fix` MCP tools. MCP now exposes 32 tools; outcome confirmation remains a human browser action.
+- Verification: **282 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 52 frontend tests passed**. Changed-file Ruff/format, frontend syntax/Prettier, strict documentation build, and documentation artifact checks passed. Disposable local Ollama requests saved both guidance types without changing incident decisions or attempt outcomes. Long-context and interrupted-reply retries have regression coverage. The code knowledge graph was updated. Browser policy prevented visual review; model-generated guidance still requires checking against its linked sources.
+
+## User notes and organization choices (2026-10-27)
+
+- Added human-authored notes with contributor attribution, edit/delete controls, and inherited archive visibility. Notes remain separate from generated summaries and source transcripts, and are included in authorized search.
+- Added optional light red AI / light blue human color coding with persistent browser preference and source labels that remain readable with colors disabled. Extractive fallback text remains distinctly labeled.
+- Added reusable project/category selection on save/import and edit. Choices are permission filtered and independent of current search results; new-name entry is explicit and case/whitespace variants reuse existing accessible names.
+- Validation: **21 targeted backend tests and 13 frontend tests passed**. Coverage includes note author permissions, private search isolation, revocation, persistence, color toggles, safe imported text, dropdown reuse, and explicit new names.
+
+## Shared conversation collections (2026-10-22)
+
+- Added shared collection creation, folder browsing/filtering, and add/remove controls for already shared chats. Any joined teammate can contribute to another teammate's collection while source editing remains owner-only.
+- Private records cannot enter collections. Revocation atomically removes their memberships, and re-sharing requires explicit re-addition. Collection removal preserves source transcripts.
+- Added cross-browser integration coverage for two authors contributing to one collection, private-ID spoofing, persistence, count isolation, revocation, and duplicate additions; frontend coverage checks collection creation, filtering, contributions, private guards, and safe names.
+
+## Catch-up and related tickets (2026-10-21)
+
+- Added a shared Catch me up action with canonical handoff sections, cited context, and preservation of unsent custom questions.
+- Added automatic AI review of a local shortlist of related open/resolved incidents on ticket creation, plus manual rechecks. Prior fixes and open investigations remain historical evidence until verified for the current incident.
+- Persisted check leases/source snapshots protect concurrent work. Reads flag reopened or changed source tickets while retaining earlier fixes. Offline or invalid AI review produces explicitly unreviewed suggestions rather than a false completed review.
+- Added `incident.catch_up` and `incident.related` MCP tools; ticket chat may use reviewed related summaries, with referenced IDs recorded in each exchange. Other incidents' raw chats and all private workspace history remain excluded.
+- Verification: **226 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 41 frontend tests passed**. Changed-file Ruff/format checks, frontend syntax/formatting checks, and strict docs build/artifact checks passed. A disposable real-Ollama API check automatically matched an earlier resolved ticket as a possible regression and saved a 1,762-character shared catch-up with a related-ticket context reference, without changing incident status or timeline version.
+
+## Conversation library (2026-10-08)
+
+- Integrated a conversation library with the existing demo. Save current chat captures an immutable transcript snapshot; import accepts pasted text from outside AI tools.
+- Summaries and category suggestions use the configured model, with labeled local excerpts/keyword categories on model failure. Long inputs disclose omitted middle content while preserving the complete transcript.
+- Projects, categories, and tags are editable. Search covers authorized summaries and raw transcripts; filters support project, category, ownership, and sharing scope.
+- Every archive starts private to its browser session. Sharing publishes summary and raw chat together, and revocation removes future read/search access. Archives do not enter assistant context automatically.
+- Validation: **18 targeted backend tests and 8 frontend tests passed**, including cross-browser privacy, direct-ID spoofing, revocation, persistence, source snapshots, model-context isolation, and stored-markup safety.
+- Remaining scope: company sign-in/project memberships, automatic external-tool capture, and broader empirical summary/retrieval quality evaluation. OpenCode integration is optional for this iteration.
+
+## Shared ticket AI (2026-10-08)
+
+- Added a shared AI conversation above each incident's timeline. Prompts and completed replies persist with author identity, timestamps, model name, and references to context supplied to the model.
+- Teammates can follow pending exchanges and continue the same conversation. Model input includes only this incident's evidence and completed history; private chats, global shared notes, and other incidents are excluded.
+- Added a streaming HTTP endpoint and `incident.chat` MCP tool. Replies use the existing configured provider with explicit failures, request-key replay, a cross-process pending lease, and disconnect recovery. AI chat never changes incident decisions or official timeline updates.
+- Existing incident records remain compatible. The incident guide covers context limits, team visibility, errors, and backup of shared conversations.
+- Verification: **186 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 31 frontend tests passed**. Changed-file Ruff/format checks, frontend syntax/Prettier checks, and strict documentation build/artifact checks passed. A disposable local Ollama smoke test saved a complete 1,276-character reply from `llama3.2:3b`, confirmed persistence after reopening the store, and preserved incident status and timeline version. Visual browser review remains unavailable in this session.
+
+## Software incident mode (2026-10-08)
+
+- Added a separate incident workspace at `/incidents`, linked from the chat workspace. Direct contributions from people and agents feed each incident's attributed timeline.
+- Incident status, severity, owner, hypotheses, evidence, actions, root cause, and resolution belong to incident records. Human review changes require an expected version; agents cannot confirm status, reviews, or resolutions.
+- Added four authenticated MCP tools: `incident.list`, `incident.get`, `incident.create`, and `incident.update`. Agent summaries cite existing incident updates; URLs are stored without fetching.
+- The local team shares incidents under the existing browser-session and bearer-identity model. `data/incidents.json` uses its own file lock and atomic persistence and is outside the existing memory backup/export contract.
+- See [Software incidents](incidents.md) for operation and integration.
+- Verification: **136 Python tests passed, 3 environment-dependent PostgreSQL tests skipped; 20 frontend tests passed**. Changed Python files pass Ruff and formatting checks; changed frontend files pass Prettier and JavaScript syntax checks. Strict docs build and artifact checks passed. Repository-wide Ruff still reports pre-existing issues in the demo/prototype scripts. Browser visual review was unavailable because this session exposed no browser surface.
+
 ## Shared workspace rebuild (2026-09-26)
 
 - Replaced the primary browser surface with two independent local chats surrounding the shared context graph. Generic participant names are editable; each chat has its own share control.
@@ -55,7 +138,7 @@ Reviewed branch snapshots can be published through `memory.publish` by a workspa
 
 ## Working surface
 
-The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 22 tools, the browser workspace and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
+The runnable surface is documented in [Quick start](getting-started.md), [Development](development.md), and [Architecture](architecture.md): JSON or PostgreSQL memory persistence, authenticated FastAPI routes, official MCP stdio and Streamable HTTP transports with 32 tools, the browser workspace, incident mode with shared AI and integration console, two-agent demonstrations, reset/backup workflows, and the evaluation CLI. `BUILDOUT_PLAN.md` contains the detailed implementation record and deliberate limitations.
 
 ## Remaining limitations
 

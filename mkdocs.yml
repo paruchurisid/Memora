@@ -53,6 +53,7 @@ nav:
   - Start here:
       - Engineering home: index.md
       - Quick start: getting-started.md
+      - Software incidents: incidents.md
       - Build tally: generated/backlog.md
       - Changelog: changelog.md
   - Understand the code:
