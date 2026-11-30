@@ -17,7 +17,6 @@ from . import __version__
 from .auth import MemoryError
 from .benchmarks import Benchmarks
 from .console import ConsoleBridge, ToolCall
-from .ktp_wiki import KtpWiki
 from .incident_assistant import IncidentAssistant
 from .incident_insights import IncidentInsights
 from .incidents import (
@@ -30,6 +29,7 @@ from .incidents import (
     IncidentStore,
     IncidentUpdate,
 )
+from .ktp_wiki import KtpWiki
 from .models import (
     AccessInput,
     AgentCreate,
