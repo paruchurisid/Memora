@@ -3,6 +3,20 @@
 This records implemented behavior. Proposed features belong in the [build tally](generated/backlog.md).
 
 
+## 2026-12-04 — Telegram bot: collision alerts
+
+- Behavior: the Telegram bot compares what each workspace member typed in the last 30 minutes and, when two people's messages are close in meaning, sends a message naming both and quoting the matching messages. Each pair is announced at most once per cooldown (default two hours). The decision is an embedding similarity threshold, with no model call.
+- Code: `examples/telegram_bot/collision.py` (new); `cc_embed.py` gains `pair_similarity` and drops an unused optional pgvector path; `bot.py`, the bot README, and the Telegram entry in `src/memora/static/marketplace.js`. No Memora server code changed.
+- Validation: ruff check and format, `pytest -q`, `npm run check`, and `npm test` pass. Tuned on 72 hand-written pairs in three writing styles with the real `bge-small-en-v1.5` model: at the 0.63 default, 23/24 same-task pairs, 11/24 same-area pairs, and 0/24 unrelated pairs are flagged (highest unrelated score 0.585). An end-to-end test against a live Memora app with four simulated members checks that unrelated chats raise no alert, two people on the same problem raise one alert naming them, and the alert is not repeated.
+- Operations: reads the server's `data/shared_context.json` directly, so the bot must run on the same machine as the server. New optional `.env` settings: `COLLISION_ALERTS`, `COLLISION_MIN_SIM`, `COLLISION_WINDOW_MINUTES`, `COLLISION_MAX_MESSAGES`, `COLLISION_COOLDOWN_MINUTES`, `COLLISION_SOURCE`. State is stored in the gitignored `data/collision_state.json`.
+
+## 2026-12-02 — Telegram bot: unblock and "already answered" hints
+
+- Behavior: the Telegram bot tracks questions a user asked that look unresolved and sends a message when a teammate's new shared note answers one (`/questions`, `/resolved <id>`). When a user asks something, it first checks existing shared notes and shows a hint if one already covers it. Matching compares embeddings (cosine similarity), not keywords; the local chat model is not used as a judge unless `UNBLOCK_EMBED_JUDGE=1`. Reworded duplicates of a tracked question are dropped, and one note can resolve several questions in a single message.
+- Code: `examples/telegram_bot/unblock.py` and `examples/telegram_bot/cc_embed.py` (new), `examples/telegram_bot/bot.py`, `examples/telegram_bot/README.md`, and the Telegram entry in `src/memora/static/marketplace.js`. Embeddings come from the existing `memora.search.SemanticSearch`; no Memora server code changed.
+- Validation: ruff check and format, `pytest -q`, `npm run check`, and `npm test` pass. Feature tests ran with the real `bge-small-en-v1.5` model against a live Memora app with Telegram stubbed, once with the bot's model stubbed and once with `llama3.2:3b`; the real-model run is what showed the 3B model emitting reworded duplicate questions. On 10 answering, 10 unrelated, and 5 same-topic-but-not-answering pairs, the 0.55 threshold caught 10/10 answers but fired on 2/10 unrelated and 5/5 same-topic notes.
+- Operations: run `uv run memora prepare-search` once to enable embedding matching; without it the bot falls back to keyword matching. New optional `.env` settings: `UNBLOCK_REFRESH_EVERY`, `UNBLOCK_MIN_SIM`, `UNBLOCK_STRONG_SIM`, `UNBLOCK_EMBED_JUDGE`, `UNBLOCK_DUP_SIM`, `ASK_TIME_MIN_SIM`. State is stored in the gitignored `data/unblock_state.json`. No database or migration.
+
 ## 2026-11-18 — Memora product marketplace
 
 - Added a responsive `/marketplace` page with searchable, filterable product cards and accessible product details for Folderization, Nick’s Testing, Slack Bot, and Telegram Bot.

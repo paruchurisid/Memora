@@ -57,9 +57,12 @@ const products = {
     name: "Telegram Bot",
     origin: "Shared-context notifications and local AI chat",
     description:
-      "Receive a short update when teammates add shared ideas. Ask for a digest whenever you need one, or use a private Telegram chat with Memora’s local model.",
+      "Receive a short update when teammates add shared ideas, a nudge when someone’s note answers a question you were stuck on, and a heads-up when two teammates are working on related things at once. Ask for a digest whenever you need one, or use a private Telegram chat with Memora’s local model.",
     highlights: [
       "Get notifications for new shared notes and ask for an on-demand /summary.",
+      "Get a message when a teammate’s shared note answers one of your open questions.",
+      "See a hint when your question is already answered in shared context.",
+      "Get a heads-up when two teammates are working on related things at the same time.",
       "Chat privately with the local model without publishing messages as shared notes.",
       "Use outbound polling, so the bot does not need an internet-facing webhook.",
     ],
