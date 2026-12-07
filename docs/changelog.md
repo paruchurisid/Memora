@@ -5,7 +5,7 @@ This records implemented behavior. Proposed features belong in the [build tally]
 
 ## 2026-11-18 — Memora product marketplace
 
-- Added a responsive `/marketplace` page with searchable, filterable product cards and accessible product details for Folderization, Nick’s Testing, Slack Bot, and Telegram Bot.
+- Added a responsive `/marketplace` page with searchable, filterable product cards and accessible product details for Folderization, Ticket Response, Slack Bot, and Telegram Bot.
 - Linked the Folderization and incident products to their workspace experiences and included local worker commands for the messaging products.
 
 ## 2026-11-07 — Folder-first library and direct movement

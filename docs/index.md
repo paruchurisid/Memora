@@ -1,54 +1,36 @@
-<p class="eyebrow">MEMORA / ENGINEERING HANDBOOK</p>
+---
+hide:
+  - navigation
+  - toc
+---
 
-# Shared chats. Connected context.
+# Memora documentation
 
-Memora brings two independent conversations together through notes people choose to share. The workspace runs with a local Ollama model and shows those relationships in a live graph. Use this handbook for setup, integrations, operations, and implementation details.
+<label class="docs-search" for="__search">Search the Memora wiki <span aria-hidden="true">⌕</span></label>
 
-<div class="overview-grid" markdown>
+[Quick start](getting-started.md) · [HTTP API](generated/http.md) · [MCP tools](generated/mcp.md) · [Code map](generated/code-map.md)
 
-<div markdown>
-### Build next
-The proposed backlog has **{{ open_items }} open items**: {{ p0 }} P0, {{ p1 }} P1, and {{ p2 }} P2. Each has a completion criterion and dependencies.
+## Browse by topic
 
-[Open the build tally →](generated/backlog.md)
+<div class="docs-topics" markdown>
+
+- **[Use Memora](workspace.md)**  
+  Start a conversation, organize shared notes in folders, or investigate a ticket.
+- **[Integrate with Memora](agents.md)**  
+  Connect an agent using MCP, call the HTTP API, or run the Slack worker.
+- **[Administer Memora](operations.md)**  
+  Configure storage, back up a workspace, and diagnose service errors.
+- **[Develop Memora](architecture.md)**  
+  Trace a request through the service, find its implementation, and test a change.
+
 </div>
 
-<div markdown>
-### Integrate an agent
-Memora exposes **{{ mcp_tools }} MCP tools**, plus HTTP routes, with identity-bound access and persistent activity.
+## Get started
 
-[Read the MCP reference →](generated/mcp.md)
-</div>
+1. [Start a local workspace](getting-started.md) and join it in your browser.
+2. [Explore the workspace and marketplace](workspace.md) to find the tools your team uses.
+3. [Review access and identity](security.md) before sharing data with other users or agents.
 
-<div markdown>
-### Understand the code
-Follow a request from transport authentication through memory policy to JSON or PostgreSQL storage.
+## Implementation reference
 
-[Explore the architecture →](architecture.md)
-</div>
-
-<div markdown>
-### Ship these docs separately
-Build a static artifact from this repository and serve it behind an access gate, independently of Memora.
-
-[Deployment instructions →](deployment.md)
-</div>
-
-## Current implementation
-
-Memora {{ version }} provides the two-chat shared workspace, directed context graph, Ollama streaming, local chat persistence, plus the authenticated memory API, MCP tools, event ACLs, retrieval, and evaluations. The shared workspace data is local; the integration backend can use the configured JSON or PostgreSQL storage.
-
-The service remains a single-workspace implementation. Human sign-in, scoped/hashed credentials, large-scale database queries, and automated recovery are proposed work—not existing capabilities. [See the security boundary](security.md).
-
-## Find your starting point
-
-| Task | Read |
-| --- | --- |
-| Run a fresh development environment | [Quick start](getting-started.md) |
-| Find the implementation of a method | [Generated code map](generated/code-map.md) |
-| Understand conflicting memories | [Memory model](memory-model.md) |
-| Diagnose an operational problem | [Runbook](operations.md) |
-| Learn what changed | [Changelog](changelog.md) |
-| Update this handbook with a code change | [Contribution workflow](contributing.md) |
-
-This site contains engineering documentation and illustrative examples. It does not load live memories, credentials, or user records. Generated pages identify the source version and fingerprint used to build them.
+Memora {{ version }} exposes {{ mcp_tools }} MCP tools. Use the [data schemas](generated/schemas.md) to inspect their inputs and the [memory model](memory-model.md) to understand how stored events change over time. For planned changes and release history, see the [build tally](generated/backlog.md) and [changelog](changelog.md).

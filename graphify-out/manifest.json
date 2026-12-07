@@ -1,8 +1,8 @@
 {
   ".codex/hooks.json": {
-    "mtime": 1793902578.7333257,
-    "seen": 1793903511.501972,
-    "ast_hash": "005ac71c84af2cae38e255e2b9de2411",
+    "mtime": 1796074778.9440289,
+    "seen": 1796262806.355214,
+    "ast_hash": "f2fcf80a35b13059dc658f09022f67f5",
     "semantic_hash": ""
   },
   ".demo-live/access_log.json": {
@@ -198,9 +198,9 @@
     "semantic_hash": "746aff14c3a098a28fe9d01d54f174a9"
   },
   "src/memora/api.py": {
-    "mtime": 1796073780.772671,
-    "seen": 1796074711.530216,
-    "ast_hash": "c6af6b98dd93c17c80c8459fbb53d55d",
+    "mtime": 1796525440.2954524,
+    "seen": 1796525442.629096,
+    "ast_hash": "9b8d714631fec2cd44528a274fcb6ae9",
     "semantic_hash": ""
   },
   "src/memora/auth.py": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796073755.6289258,
-    "seen": 1796074711.530286,
-    "ast_hash": "621eec8147e7368b02d0d9501bbd6b70",
+    "mtime": 1796525423.7433152,
+    "seen": 1796525442.629133,
+    "ast_hash": "7687ff0ded8b6d156627cb54291bd75f",
     "semantic_hash": ""
   },
   "compose.yaml": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "docs/changelog.md": {
-    "mtime": 1796073755.6298795,
-    "seen": 1796074711.530289,
-    "ast_hash": "51497fba9461502e626df3ac965b8f5a",
+    "mtime": 1796262804.719607,
+    "seen": 1796262806.355347,
+    "ast_hash": "ead9dff19f167675ef9aaaf01b9a2547",
     "semantic_hash": ""
   },
   "docs/contributing.md": {
@@ -522,15 +522,15 @@
     "semantic_hash": ""
   },
   "docs/getting-started.md": {
-    "mtime": 1793902578.7378213,
-    "seen": 1793903511.502021,
-    "ast_hash": "9b2c1e44449350367b1235a53927920a",
+    "mtime": 1796675105.0026138,
+    "seen": 1796675121.632551,
+    "ast_hash": "43807470c7bcd031c297b7cb360020a1",
     "semantic_hash": ""
   },
   "docs/index.md": {
-    "mtime": 1793902578.7379463,
-    "seen": 1793903511.502021,
-    "ast_hash": "758a67c80c18aab77c703c75dc7d0f41",
+    "mtime": 1796675105.002349,
+    "seen": 1796675121.6325529,
+    "ast_hash": "6984b8f8c2f748184c18e8b2107112e4",
     "semantic_hash": ""
   },
   "docs/memory-model.md": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1796073755.6304545,
-    "seen": 1796074711.5303009,
-    "ast_hash": "8fa183455e32129ba0591c918bbcccf8",
+    "mtime": 1796262804.7193418,
+    "seen": 1796262806.355359,
+    "ast_hash": "059daaa12bd708514daab4b782f717e9",
     "semantic_hash": ""
   },
   "docs/retrieval.md": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "mkdocs.yml": {
-    "mtime": 1796073755.646641,
-    "seen": 1796074711.530199,
-    "ast_hash": "05ca83dda1afb1dd14bc0301de0a0163",
+    "mtime": 1796675105.002091,
+    "seen": 1796675121.63245,
+    "ast_hash": "9d191701b4b476e3e798388a0bb9f685",
     "semantic_hash": ""
   },
   "scripts/shared-context-prototype/index.html": {
@@ -588,9 +588,9 @@
     "semantic_hash": ""
   },
   "src/memora/static/index.html": {
-    "mtime": 1796073755.650876,
-    "seen": 1796074711.5303092,
-    "ast_hash": "b411c5fba89ad109173c3f40e8c7191a",
+    "mtime": 1796525423.7429688,
+    "seen": 1796525442.6291451,
+    "ast_hash": "645ab12bd093778d1f797bd967174196",
     "semantic_hash": ""
   },
   "src/memora/static/shared-context.html": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "src/memora/static/marketplace.js": {
-    "mtime": 1796073755.6520162,
-    "seen": 1796074711.5302458,
-    "ast_hash": "ce3a745169092a9f8f5bfd833aade1ff",
+    "mtime": 1796262804.719972,
+    "seen": 1796262806.3553011,
+    "ast_hash": "ae8c4862b2ae1d686fff2da2e3c1871c",
     "semantic_hash": ""
   },
   "tests/conversation_library.test.cjs": {
@@ -876,9 +876,9 @@
     "semantic_hash": ""
   },
   "src/memora/static/marketplace.html": {
-    "mtime": 1796073755.6518152,
-    "seen": 1796074711.53031,
-    "ast_hash": "8e832328edfcc4ff0b67cee8f5d56e55",
+    "mtime": 1796262804.7203965,
+    "seen": 1796262806.3553689,
+    "ast_hash": "103c90031be8cb8ff53b9d1bb2c423ef",
     "semantic_hash": ""
   },
   "src/memora/library_features.py": {
@@ -897,6 +897,24 @@
     "mtime": 1796073755.6553066,
     "seen": 1796074711.530268,
     "ast_hash": "821b520d74e29937aba478c8ad0e1ed8",
+    "semantic_hash": ""
+  },
+  "scripts/build_wiki.py": {
+    "mtime": 1796525423.8120134,
+    "seen": 1796525442.629089,
+    "ast_hash": "44cd6afffa8629f5ea02c51a888fa140",
+    "semantic_hash": ""
+  },
+  "docs/workspace.md": {
+    "mtime": 1796525423.6848257,
+    "seen": 1796525442.629143,
+    "ast_hash": "e8e29c522c39020016d4f51d4ee66436",
+    "semantic_hash": ""
+  },
+  "reports/memora-workflows.md": {
+    "mtime": 1796611578.0562842,
+    "seen": 1796675121.632565,
+    "ast_hash": "70af73360f27e7a527a6a2f0557b0eae",
     "semantic_hash": ""
   },
   "package-lock.json": {

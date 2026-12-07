@@ -1,21 +1,31 @@
 # Start the shared workspace
 
-## Fresh checkout
+Run Memora locally to chat with a model and share selected exchanges with your team.
 
-Install Ollama and uv, then download the default model once:
+## Prerequisites
 
-```powershell
-ollama pull llama3.2:3b
-```
+Install uv and Ollama on the host that will run Memora. Start Ollama before downloading a model.
 
-From the project folder, install and start Memora:
+## Start Memora
 
-```sh
-uv sync --frozen
-uv run memora serve
-```
+1. Download the default model:
 
-Open `http://127.0.0.1:8000/` and choose a name to join. Each browser owns its chats, and **Add chat** creates another named conversation. Turn on **Share notes** before sending a message to contribute to the team graph. The graph updates automatically, includes every participant, and supports member filtering and full note/source inspection. Notes are created from the exchange without a second model call. Ollama replies stream into the chat while generating.
+    ```sh
+    ollama pull llama3.2:3b
+    ```
+
+2. From the project directory, install dependencies and start the server:
+
+    ```sh
+    uv sync --frozen
+    uv run memora serve
+    ```
+
+3. Open `http://127.0.0.1:8000/` and choose a name to join.
+
+## Share a conversation
+
+Each browser owns its chats, and **Add chat** creates another named conversation. Turn on **Share notes** before sending a message to contribute to the team graph. The graph updates automatically, includes every participant, and supports member filtering and full note/source inspection. Notes are created from the exchange without a second model call. Ollama replies stream into the chat while generating.
 
 Chat history, member names, and browser sessions are saved locally in `data/shared_context.json`. Each browser receives a session automatically when joining; no manual token configuration or online model API key is required. Other browsers can read shared notes and the team graph, but cannot read or write your private chats. Global reset is an authenticated administrator operation.
 
