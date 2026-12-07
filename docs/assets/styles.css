@@ -14,7 +14,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  max-width: 34rem;
+
   padding: .7rem 1rem;
   border: 1px solid var(--md-default-fg-color--light);
   border-radius: .35rem;
@@ -24,9 +24,10 @@
 .docs-search span { font-size: 1.25rem; }
 .docs-topics ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: .8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .65rem;
   padding: 0;
+  margin: 0;
   list-style: none;
 }
 .md-typeset .docs-topics li {
@@ -39,3 +40,12 @@
 .docs-topics strong { display: block; margin-bottom: .35rem; }
 .docs-topics a::after { position: absolute; inset: 0; content: ""; }
 .docs-topics li:focus-within, .docs-topics li:hover { border-color: var(--md-typeset-a-color); }
+
+.md-typeset .docs-home {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem) 0;
+}
+.docs-home h1 { text-align: center; }
+.docs-home > p { text-align: center; }
+.docs-home > p + .docs-topics { margin-top: 1.5rem; }
