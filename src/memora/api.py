@@ -1,11 +1,13 @@
 import asyncio
 import json
 import logging
+import mimetypes
 import os
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
+from zipfile import ZipFile
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
@@ -74,7 +76,7 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
 
         async with remote.session_manager.run():
             task = None
-            if os.getenv("KTP_WIKI_SYNC_SECONDS", "300") != "0":
+            if os.getenv("KTP_WIKI_SYNC_SECONDS", "0") != "0":
                 task = asyncio.create_task(refresh_wiki())
             try:
                 yield
@@ -469,7 +471,22 @@ def create_app(service, public_url="http://127.0.0.1:8000", *, context=None, wik
         service.identities.require_admin(user)
         return user
 
-    @app.get("/ktp")
+    @app.get("/ktp", include_in_schema=False)
+    def former_wiki():
+        return RedirectResponse("/wiki/")
+
+    @app.get("/wiki/{page:path}", include_in_schema=False)
+    def codebase_wiki(page: str):
+        name = page + "index.html" if not page or page.endswith("/") else page
+        with ZipFile(Path(__file__).with_name("codebase_wiki.zip")) as archive:
+            try:
+                content = archive.read(name)
+            except KeyError:
+                if name + "/index.html" in archive.namelist():
+                    return RedirectResponse("/wiki/" + name + "/")
+                return Response(status_code=404)
+        return Response(content, media_type=mimetypes.guess_type(name)[0])
+
     @app.get("/ktp/assistant")
     def ktp_page():
         return FileResponse(static / "ktp.html")

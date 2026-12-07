@@ -5,7 +5,7 @@ This is the current handoff record for the local Memora workspace and its develo
 
 ## Product marketplace (2026-11-18)
 
-- Added a responsive `/marketplace` page with product search, category filters, and accessible detail dialogs for Folderization, Nick’s Testing, Slack Bot, and Telegram Bot.
+- Added a responsive `/marketplace` page with product search, category filters, and accessible detail dialogs for Folderization, Ticket Response, Slack Bot, and Telegram Bot.
 - Added workspace navigation, direct links into the conversation library and incident workspace, and local startup commands for the Slack and Telegram workers.
 
 ## Folder-first organization (2026-11-07)

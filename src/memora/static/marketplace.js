@@ -20,7 +20,7 @@ const products = {
   incidents: {
     number: "02",
     category: "INCIDENT RESPONSE",
-    name: "Nick’s Testing",
+    name: "Ticket Response",
     origin: "Incident command and ticket AI",
     description:
       "Give every software incident a shared home for impact, evidence, hypotheses, and recovery. Memora’s ticket AI helps teammates catch up and compare current evidence with earlier investigations.",

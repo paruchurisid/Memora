@@ -1,4 +1,4 @@
-site_name: Memora Engineering
+site_name: Memora Codebase Wiki
 site_description: Internal architecture, API reference, operations, and delivery backlog for Memora.
 docs_dir: docs
 site_dir: site
@@ -13,17 +13,19 @@ theme:
   palette:
     - scheme: default
       primary: custom
-      accent: teal
+      accent: indigo
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - scheme: slate
       primary: custom
-      accent: teal
+      accent: indigo
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
   features:
+    - navigation.tabs
+    - navigation.path
     - navigation.sections
     - navigation.indexes
     - navigation.top
@@ -50,32 +52,35 @@ markdown_extensions:
   - pymdownx.superfences
   - pymdownx.highlight
 nav:
-  - Start here:
-      - Engineering home: index.md
-      - Quick start: getting-started.md
-      - Software incidents: incidents.md
-      - Build tally: generated/backlog.md
-      - Changelog: changelog.md
-  - Understand the code:
-      - Architecture: architecture.md
-      - Code map: generated/code-map.md
-      - Access and identity: security.md
-      - Memory, conflicts, and time: memory-model.md
-      - Retrieval and evaluation: retrieval.md
-  - Integration reference:
+  - Home: index.md
+  - Use Memora:
+      - Get started: getting-started.md
+      - Workspace and marketplace: workspace.md
+      - Investigate incidents: incidents.md
+  - Integrate:
+      - Connect an agent: agents.md
+      - Run the Slack worker: slack-bot.md
       - MCP tools: generated/mcp.md
       - HTTP API: generated/http.md
       - Data schemas: generated/schemas.md
-      - Connecting agents: agents.md
-  - Operate and maintain:
-      - Runbook: operations.md
-      - Neon storage: neon.md
-      - Testing and releases: development.md
-      - Maintaining these docs: contributing.md
-      - Deploy the docs separately: deployment.md
-      - Deploy the application to Vercel: vercel.md
+  - Administer:
+      - Operate and troubleshoot: operations.md
+      - Configure Neon storage: neon.md
+      - Deploy Memora to Vercel: vercel.md
+      - Deploy the documentation: deployment.md
+  - Develop:
+      - Architecture: architecture.md
+      - Access and identity: security.md
+      - Memory, conflicts, and time: memory-model.md
+      - Retrieval and evaluation: retrieval.md
+      - Code map: generated/code-map.md
+      - Test and release: development.md
+      - Maintain the documentation: contributing.md
+      - Build tally: generated/backlog.md
+      - Changelog: changelog.md
 exclude_docs: |
   hooks.py
+  ktp-wiki.md
   backlog.json
   deploy/
 watch:
