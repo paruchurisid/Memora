@@ -1,7 +1,8 @@
 """Collision alerts: notice when two workspace members are working on related things.
 
-Every check, this reads each member's recent chat messages (what they typed, private
-and shared) from the Memora server's workspace file, compares every pair of people
+Every check, this reads each member's recent shared chat messages (what they typed
+with Share notes on; private messages are never read) from the Memora server's
+workspace file, compares every pair of people
 with the local embedding model, and sends a heads-up for pairs that look alike. A pair
 is announced once, then again only after a cooldown.
 
@@ -51,7 +52,7 @@ def source_path(repo_root: Path) -> Path:
 
 
 def recent_messages(path: Path, now: float | None = None) -> dict[str, list[str]]:
-    """{display name: [their latest messages]} for people active inside the window.
+    """{display name: [their latest shared messages]} for people active inside the window.
     Participant ids that share a name (the same person reconnecting) are merged, so
     nobody collides with themselves."""
     now = time.time() if now is None else now
@@ -66,6 +67,8 @@ def recent_messages(path: Path, now: float | None = None) -> dict[str, list[str]
     for pid, turns in (state.get("memory") or {}).items():
         name = str((participants.get(pid) or {}).get("name") or pid).strip()
         for turn in turns or []:
+            if turn.get("visibility") != "shared":
+                continue  # respect the Share notes toggle: private messages stay private
             text = " ".join(str(turn.get("prompt") or "").split())
             ts = float(turn.get("ts") or 0)
             if len(text) < 8 or text.startswith("/") or now - ts > window:
